@@ -22,7 +22,7 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
     acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage() {} }),
     document: {
       getElementById: el, addEventListener() {}, activeElement: null, querySelectorAll: () => [],
-      documentElement: { style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
+      documentElement: { attrs: vars, setAttribute(k: string, v: string) { vars['@' + k] = v; }, style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
     },
     window: { innerWidth: width, addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
     setInterval: () => 0,
@@ -216,7 +216,7 @@ test('10. English: every visible word switches, numbers in English style; the da
     recent: [{ who: 'you', text: 'ask' }, { who: 'claude', text: 'mid' }, { who: 'tool', text: 'Bash: ls' }, { who: 'claude', text: 'answer' }],
     lastReply: { who: 'claude', text: 'answer' } };
   const html = boardHtml('x', 'en');
-  assert.match(html, /<html lang="en">/);
+  assert.match(html, /<html lang="en" data-theme="auto">/);
   const { els, errors } = runBoard([s], { open: [s.sessionId], info: [s.sessionId] });
   assert.deepEqual(errors, []);
   // runBoard renders with the default (vi); the data message's lang switches it:
@@ -243,10 +243,21 @@ function runBoardLang(sessions: unknown[], st: object, lang: string) {
   let onMessage: ((e: { data: unknown }) => void) | undefined;
   vm.runInNewContext(script, {
     acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage() {} }),
-    document: { getElementById: el, addEventListener() {}, activeElement: null, querySelectorAll: () => [], documentElement: { style: { setProperty() {} } } },
+    document: { getElementById: el, addEventListener() {}, activeElement: null, querySelectorAll: () => [], documentElement: { setAttribute() {}, style: { setProperty() {} } } },
     window: { innerWidth: 1400, addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
     setInterval: () => 0, Date, Math, JSON, String, Set, Object, console,
   });
   onMessage!({ data: { type: 'data', now: Date.now(), lang, sessions } });
   return { els };
 }
+
+test('11. themes: a picker with every theme, the data sets it, the page carries data-theme', () => {
+  const html = boardHtml('x', 'vi', 'forest');
+  assert.match(html, /<html lang="vi" data-theme="forest">/);
+  for (const t of ['fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast']) assert.match(html, new RegExp(`:root\\[data-theme="${t}"\\] \\{ color-scheme: (light|dark);`));
+  assert.equal(boardHtml('x', 'vi', 'x" onload="y').includes('onload'), false, 'theme name sanitised');
+  const r = runBoard([base], {});
+  assert.match(r.els.theme.innerHTML, /<option value="auto" selected>Theo Cursor<\/option>/);
+  assert.match(r.els.theme.innerHTML, /<option value="dusk">Hoàng hôn \(tối\)<\/option>/);
+  assert.equal(r.vars['@data-theme'], 'auto');
+});

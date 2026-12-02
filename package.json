@@ -65,6 +65,29 @@
           ],
           "default": "auto",
           "description": "Language of the board, the status bar and the notifications."
+        },
+        "claudeSessions.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "fog",
+            "daylight",
+            "midnight",
+            "forest",
+            "dusk",
+            "contrast"
+          ],
+          "enumDescriptions": [
+            "Follow Cursor's theme",
+            "Fog (light)",
+            "Daylight (light)",
+            "Midnight (dark)",
+            "Forest (dark)",
+            "Dusk (dark)",
+            "High contrast"
+          ],
+          "default": "auto",
+          "description": "Colour theme of the board."
         }
       }
     }

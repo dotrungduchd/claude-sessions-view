@@ -7,36 +7,57 @@ import * as crypto from 'crypto';
  * high contrast. The CSP allows no inline style attributes: sizes are classes
  * or CSS variables set from script.
  */
-export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
+export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = 'auto'): string {
+  theme = /^[a-z]+$/.test(theme) ? theme : 'auto';
   const nonce = crypto.randomBytes(16).toString('base64');
   return /* html */ `<!doctype html>
-<html lang="${lang}">
+<html lang="${lang}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Sessions</title>
 <style nonce="${nonce}">
+  /* App colour tokens. "auto" maps them to Cursor's theme; data-theme picks one of ours. */
   :root {
+    --bg: var(--vscode-editor-background);
+    --fg: var(--vscode-editor-foreground);
+    --muted: var(--vscode-descriptionForeground);
+    --line: var(--vscode-editorWidget-border, var(--vscode-panel-border, rgba(128,128,128,.25)));
+    --hover: var(--vscode-list-hoverBackground);
+    --sel: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
+    --focus: var(--vscode-focusBorder);
+    --btn-bg: var(--vscode-button-background);
+    --btn-fg: var(--vscode-button-foreground);
+    --btn2-bg: var(--vscode-button-secondaryBackground);
+    --btn2-fg: var(--vscode-button-secondaryForeground);
+    --btn-border: var(--vscode-button-border, transparent);
+    --link: var(--vscode-textLink-foreground);
+    --code-bg: var(--vscode-textCodeBlock-background, rgba(128,128,128,.15));
     --busy: var(--vscode-charts-green, #3fb950);
-    --idle: var(--vscode-descriptionForeground);
+    --idle: var(--muted);
     --dead: var(--vscode-errorForeground);
     --wait: var(--vscode-editorWarning-foreground, #cca700);
-    --line: var(--vscode-editorWidget-border, var(--vscode-panel-border, rgba(128,128,128,.25)));
-    --muted: var(--vscode-descriptionForeground);
-    --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
-    --left: 460px;
     --you: var(--vscode-textLink-foreground, #3794ff);
     --claude: var(--vscode-charts-green, #3fb950);
     --tool: var(--vscode-symbolIcon-functionForeground, var(--vscode-charts-purple, #b180d7));
+    --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
+    --left: 460px;
   }
+  :root[data-theme="fog"] { color-scheme: light; --bg: #eef2f5; --fg: #1d2733; --muted: #5f6d7c; --line: #cfd8e0; --hover: #e2e9ef; --sel: #d6e0e9; --focus: #2f6fb0; --btn-bg: #2f6fb0; --btn-fg: #ffffff; --btn2-bg: #dde5ec; --btn2-fg: #1d2733; --link: #2f6fb0; --code-bg: #e2e8ee; --busy: #2e8b57; --wait: #b7791f; --dead: #c0392b; --you: #2f6fb0; --claude: #2e8b57; --tool: #7a4fbf; --idle: #5f6d7c; --btn-border: transparent; }
+  :root[data-theme="daylight"] { color-scheme: light; --bg: #ffffff; --fg: #111827; --muted: #6b7280; --line: #e5e7eb; --hover: #f3f4f6; --sel: #e8eefc; --focus: #2563eb; --btn-bg: #2563eb; --btn-fg: #ffffff; --btn2-bg: #eef0f3; --btn2-fg: #111827; --link: #2563eb; --code-bg: #f3f4f6; --busy: #15803d; --wait: #b45309; --dead: #b91c1c; --you: #2563eb; --claude: #15803d; --tool: #7c3aed; --idle: #6b7280; --btn-border: transparent; }
+  :root[data-theme="midnight"] { color-scheme: dark; --bg: #0e1624; --fg: #d7e0ee; --muted: #8393ab; --line: #22324a; --hover: #16223a; --sel: #1c2c47; --focus: #4ea1ff; --btn-bg: #2d6fd6; --btn-fg: #ffffff; --btn2-bg: #1f2d45; --btn2-fg: #d7e0ee; --link: #6cb2ff; --code-bg: #15213a; --busy: #4cc38a; --wait: #f0b44c; --dead: #ff7a7a; --you: #6cb2ff; --claude: #4cc38a; --tool: #c792ea; --idle: #8393ab; --btn-border: transparent; }
+  :root[data-theme="forest"] { color-scheme: dark; --bg: #141c18; --fg: #d9e3d6; --muted: #8a9c8c; --line: #26342c; --hover: #1b2620; --sel: #22312a; --focus: #9ccf5a; --btn-bg: #5d8f2f; --btn-fg: #ffffff; --btn2-bg: #24332b; --btn2-fg: #d9e3d6; --link: #a7d36b; --code-bg: #1c2822; --busy: #9ccf5a; --wait: #e6c35c; --dead: #f08a6c; --you: #7fc8d6; --claude: #9ccf5a; --tool: #d6a8e0; --idle: #8a9c8c; --btn-border: transparent; }
+  :root[data-theme="dusk"] { color-scheme: dark; --bg: #1c1622; --fg: #ece2ef; --muted: #a294ab; --line: #34283e; --hover: #251d2d; --sel: #2e2338; --focus: #ff8c69; --btn-bg: #d9634a; --btn-fg: #ffffff; --btn2-bg: #2e2338; --btn2-fg: #ece2ef; --link: #ffa48a; --code-bg: #261d2f; --busy: #7fd1a4; --wait: #ffcb6b; --dead: #ff6b81; --you: #ff9e7a; --claude: #7fd1a4; --tool: #c3a6ff; --idle: #a294ab; --btn-border: transparent; }
+  :root[data-theme="contrast"] { color-scheme: dark; --bg: #000000; --fg: #ffffff; --muted: #c8c8c8; --line: #6b6b6b; --hover: #1f1f1f; --sel: #2a2a2a; --focus: #ffd60a; --btn-bg: #ffd60a; --btn-fg: #000000; --btn2-bg: #2a2a2a; --btn2-fg: #ffffff; --link: #7cc7ff; --code-bg: #161616; --busy: #3ddc84; --wait: #ffd60a; --dead: #ff5c5c; --you: #7cc7ff; --claude: #3ddc84; --tool: #e0a3ff; --idle: #c8c8c8; --btn-border: transparent; }
+  :root[data-theme="contrast"] .row, :root[data-theme="contrast"] .msg { outline: 1px solid var(--line); }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
     margin: 0; padding: 24px 32px 0;
     display: flex; flex-direction: column;
-    background: var(--vscode-editor-background);
-    color: var(--vscode-editor-foreground);
+    background: var(--bg);
+    color: var(--fg);
     font: 13px/1.5 var(--vscode-font-family);
   }
   header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; flex: none; }
@@ -47,18 +68,20 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
   .seg button { font: inherit; font-size: 12px; padding: 2px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
-  .seg button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  .seg button[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
+  .sel-theme { font: inherit; font-size: 12px; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+  .sel-theme:focus-visible { outline: 1px solid var(--focus); }
+  .seg button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
   .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 12px; flex: none; }
-  .chip { font: inherit; font-size: 12px; padding: 1px 10px; border-radius: 12px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--vscode-editor-foreground); }
+  .chip { font: inherit; font-size: 12px; padding: 1px 10px; border-radius: 12px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--fg); }
   .chip .n { color: var(--muted); margin-left: 2px; }
-  .chip[aria-pressed="true"] { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border-color: transparent; }
+  .chip[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); border-color: transparent; }
   .chip.waiting { border-color: color-mix(in srgb, var(--wait) 60%, transparent); }
   .chip.waiting .n { color: var(--wait); font-weight: 600; }
   .chip.done { border-color: color-mix(in srgb, var(--busy) 60%, transparent); }
   .chip.done .n { color: var(--busy); font-weight: 600; }
-  .chip:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  .chip:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
   #app { flex: 1; min-height: 0; }
   #app.list { overflow: auto; padding-bottom: 40px; }
   #app.list #splitter, #app.list #right { display: none; }
@@ -68,7 +91,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   #app.split #right { padding-left: 20px; }
   #splitter { cursor: col-resize; position: relative; touch-action: none; }
   #splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--line); }
-  #splitter:hover::after, #splitter.drag::after, #splitter:focus-visible::after { left: 2px; width: 3px; background: var(--vscode-focusBorder); }
+  #splitter:hover::after, #splitter.drag::after, #splitter:focus-visible::after { left: 2px; width: 3px; background: var(--focus); }
   #splitter:focus-visible { outline: none; }
   body.dragging { user-select: none; cursor: col-resize; }
 
@@ -79,9 +102,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
     width: 100%; padding: 12px 12px 12px 0; text-align: left; color: inherit; font: inherit;
     background: none; border: 0; cursor: pointer;
   }
-  .row:hover { background: var(--vscode-list-hoverBackground); }
-  .row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-  #app.split li.sel > .row { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground)); }
+  .row:hover { background: var(--hover); }
+  .row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+  #app.split li.sel > .row { background: var(--sel); }
   .mark { align-self: stretch; border-radius: 2px; background: var(--idle); opacity: .35; }
   li.busy .mark { background: var(--busy); opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
   li.dead .mark { background: var(--dead); opacity: .8; }
@@ -177,8 +200,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   .txt li { margin: 1px 0; }
   .txt li.i1 { margin-left: 18px; }
   .txt li.i2 { margin-left: 36px; }
-  .txt code { font-family: var(--mono); font-size: 12px; padding: 0 3px; border-radius: 3px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.15)); }
-  .txt pre { margin: 0 0 8px; padding: 8px 10px; overflow: auto; border-radius: 3px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.15)); }
+  .txt code { font-family: var(--mono); font-size: 12px; padding: 0 3px; border-radius: 3px; background: var(--code-bg); }
+  .txt pre { margin: 0 0 8px; padding: 8px 10px; overflow: auto; border-radius: 3px; background: var(--code-bg); }
   .txt pre code { padding: 0; background: none; white-space: pre; }
   .txt table { border-collapse: collapse; margin: 0 0 8px; font-size: 12.5px; }
   .txt th, .txt td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
@@ -194,29 +217,29 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   .steps .tool .tn { color: var(--tool); font-weight: 600; }
   .txt h4 { color: var(--you); }
   .txt th { background: color-mix(in srgb, var(--you) 10%, transparent); }
-  .txt b { color: var(--vscode-editor-foreground); }
+  .txt b { color: var(--fg); }
 
   .files { list-style: none; margin: 6px 0 0; padding: 0; }
   .files li { display: block; }
-  .files button { font-family: var(--mono); font-size: 12px; color: var(--vscode-textLink-foreground); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+  .files button { font-family: var(--mono); font-size: 12px; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
   .files button:hover { text-decoration: underline; }
-  .files button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+  .files button:focus-visible { outline: 1px solid var(--focus); }
   .files .hot button { color: var(--wait); }
   .files .t { margin-left: 8px; white-space: nowrap; }
 
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   button.b {
     font: inherit; padding: 4px 12px; border-radius: 2px; cursor: pointer;
-    color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground);
-    border: 1px solid var(--vscode-button-border, transparent);
+    color: var(--btn2-fg); background: var(--btn2-bg);
+    border: 1px solid var(--btn-border);
   }
   button.b.seenbtn { color: var(--busy); background: color-mix(in srgb, var(--busy) 16%, transparent); border-color: color-mix(in srgb, var(--busy) 70%, transparent); font-weight: 600; }
   button.b.small { padding: 1px 10px; font-size: 12px; }
-  button.b.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  button.b.primary { color: var(--btn-fg); background: var(--btn-bg); }
   button.b:hover { filter: brightness(1.1); }
-  button.b:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  button.b:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
   .empty, .err { color: var(--muted); padding: 24px 0; max-width: 1180px; }
-  .err { color: var(--vscode-errorForeground); }
+  .err { color: var(--dead); }
   .nosel { color: var(--muted); padding: 24px 0; }
 
   /* Narrow list column (two columns, or a narrow tab): drop the activity bars. After the base rules so it wins. */
@@ -241,6 +264,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
     <span class="seg" id="seg-layout" role="group">
       <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
     </span>
+    <select id="theme" class="sel-theme"></select>
     <span class="seg" id="seg-lang" role="group" aria-label="Language / Ngôn ngữ">
       <button id="lang-vi" data-lang="vi">VI</button><button id="lang-en" data-lang="en">EN</button>
     </span>
@@ -262,6 +286,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   const INITIAL_LANG = '${lang}';
+  const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast'];
+  let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
   const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', selected: null, leftW: 460 }, vscode.getState() || {});
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
@@ -280,7 +306,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', themeLabel: 'Giao diện',
+      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
@@ -309,7 +336,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', themeLabel: 'Theme',
+      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
       reload: 'Reload', reloadTitle: 'Read again now', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
@@ -652,6 +680,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
     $('filters').setAttribute('aria-label', T.filterLabel);
     $('empty').textContent = T.empty;
     $('splitter').setAttribute('aria-label', T.splitter);
+    document.documentElement.setAttribute('data-theme', theme);
+    const sel = $('theme');
+    sel.setAttribute('aria-label', T.themeLabel);
+    sel.setAttribute('title', T.themeLabel);
+    const opts = THEMES.map((k) => '<option value="' + k + '"' + (k === theme ? ' selected' : '') + '>' + esc(T.themes[k]) + '</option>').join('');
+    if (sel.innerHTML !== opts) sel.innerHTML = opts;
     $('lang-vi').setAttribute('aria-pressed', String(lang === 'vi'));
     $('lang-en').setAttribute('aria-pressed', String(lang === 'en'));
   }
@@ -812,12 +846,20 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   window.addEventListener('resize', () => render());
 
   $('reload').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
+  $('theme').addEventListener('change', (e) => {
+    const v = e.target.value;
+    if (!THEMES.includes(v)) return;
+    theme = v;
+    vscode.postMessage({ type: 'theme', theme }); // kept in the settings, every window follows
+    render();
+  });
 
   window.addEventListener('message', (e) => {
     const m = e.data;
     if (m.type === 'data') {
       data = m; receivedAt = Date.now(); gotData = true;
       if (m.lang === 'vi' || m.lang === 'en') lang = m.lang;
+      if (THEMES.includes(m.theme)) theme = m.theme;
       $('err').hidden = true;
       render();
     } else if (m.type === 'error') {

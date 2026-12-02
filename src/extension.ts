@@ -25,6 +25,12 @@ function lang(): Lang {
   return vscode.env.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
 }
 
+const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast'];
+function theme(): string {
+  const v = vscode.workspace.getConfiguration('claudeSessions').get<string>('theme', 'auto');
+  return THEMES.includes(v) ? v : 'auto';
+}
+
 const TEXT = {
   vi: {
     errTab: 'Không mở được tab Claude', errFolder: 'Không mở được thư mục', errTranscript: 'Không mở được file hội thoại', errFile: 'Không mở được file',
@@ -209,7 +215,7 @@ class Board {
     private readonly collector: Collector,
   ) {
     panel.iconPath = new vscode.ThemeIcon('pulse');
-    panel.webview.html = boardHtml(panel.webview.cspSource, lang());
+    panel.webview.html = boardHtml(panel.webview.cspSource, lang(), theme());
     this.disposables.push(
       panel.webview.onDidReceiveMessage((m) => attempt('Claude Sessions', () => this.onMessage(m))),
       panel.onDidChangeViewState(() => panel.visible && this.post(collector.latest)),
@@ -225,6 +231,7 @@ class Board {
       type: 'data',
       now: Date.now(),
       lang: lang(),
+      theme: theme(),
       sessions: views.map((s) => ({
         ...s,
         history: this.visible.has(s.sessionId) ? s.history : [],
@@ -237,6 +244,10 @@ class Board {
 
   private async onMessage(m: any): Promise<void> {
     if (m?.type === 'refresh') return this.collector.tick();
+    if (m?.type === 'theme' && THEMES.includes(m.theme)) {
+      await vscode.workspace.getConfiguration('claudeSessions').update('theme', m.theme, vscode.ConfigurationTarget.Global);
+      return;
+    }
     if (m?.type === 'lang' && (m.lang === 'vi' || m.lang === 'en')) {
       await vscode.workspace.getConfiguration('claudeSessions').update('language', m.lang, vscode.ConfigurationTarget.Global);
       return; // the configuration listener re-reads and redraws
