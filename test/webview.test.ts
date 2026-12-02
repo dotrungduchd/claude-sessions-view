@@ -1,0 +1,248 @@
+// Runs the board page's own script in a VM with a minimal DOM, so a script
+// that breaks at runtime (e.g. an escape lost inside the template string) fails here.
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as vm from 'vm';
+import { boardHtml } from '../src/webview';
+
+function runBoard(sessions: unknown[], st: object, width = 1400) {
+  const html = boardHtml('vscode-resource:');
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)![1];
+  const els: Record<string, any> = {};
+  const el = (id: string) =>
+    (els[id] ??= {
+      id, innerHTML: '', textContent: '', hidden: false, className: '', clientWidth: width, attrs: {} as Record<string, string>,
+      addEventListener() {}, setAttribute(k: string, v: string) { this.attrs[k] = v; },
+      getBoundingClientRect: () => ({ left: 0 }), classList: { add() {}, remove() {} },
+    });
+  let onMessage: ((e: { data: unknown }) => void) | undefined;
+  const vars: Record<string, string> = {};
+  const errors: unknown[] = [];
+  const ctx = {
+    acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage() {} }),
+    document: {
+      getElementById: el, addEventListener() {}, activeElement: null, querySelectorAll: () => [],
+      documentElement: { style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
+    },
+    window: { innerWidth: width, addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
+    setInterval: () => 0,
+    Date, Math, JSON, String, Set, Object, console,
+  };
+  try {
+    vm.runInNewContext(script, ctx);
+    onMessage!({ data: { type: 'data', now: Date.now(), sessions } });
+  } catch (e) {
+    errors.push(e);
+  }
+  return { els, errors, html, vars };
+}
+
+const sid = (n: number) => '00000000-0000-0000-0000-00000000000' + n;
+const base = {
+  pid: 1, sessionId: sid(1), name: 'a <b>&', cwd: '/w/a', project: 'a',
+  status: 'busy', statusSince: Date.now() - 60e3, startedAt: Date.now() - 3600e3, activity: Array(24).fill(0).map((_, i) => i % 5),
+  recent: [{ who: 'you', text: 'hỏi **đậm**' }, { who: 'claude', text: 'giữa chừng' }, { who: 'tool', text: 'Bash: ls' }, { who: 'claude', text: 'trả lời **x** <script>' }],
+  lastReply: { who: 'claude', text: 'trả lời **x** <script>' }, steps: 3,
+  lastPrompt: 'p', lastAction: 'Bash: ls', transcriptBytes: 2e6, transcriptPath: '/x.jsonl', here: true, canOpenTab: true,
+  edited: [{ file: '/w/a/x.go', at: Date.now() - 60e3 }], conflicts: [{ file: '/w/a/x.go', with: ['other <s>'] }],
+  tokensToday: { input: 1200, output: 34000, cacheRead: 5600000, cacheWrite: 0 }, tokensFrom: Date.now() - 3600e3,
+};
+const all = [
+  base,
+  { ...base, sessionId: sid(2), status: 'idle', background: { shells: 4, agents: ['Analyst'] } },
+  { ...base, sessionId: sid(3), status: 'waiting', waitingFor: 'permission prompt' },
+  { ...base, sessionId: sid(4), running: { tool: 'Bash', since: Date.now() - 300e3 } },
+  { ...base, sessionId: sid(5), status: 'dead', recent: [], steps: 0, lastReply: undefined, activity: Array(24).fill(0) },
+];
+
+test('1. list layout: one row per session, every state, rows open in place, no runtime error', () => {
+  const { els, errors } = runBoard(all, { open: all.map((s) => s.sessionId) });
+  assert.deepEqual(errors, []);
+  const list: string = els.list.innerHTML;
+  assert.equal(els.app.className, 'list');
+  assert.equal((list.match(/<li [^>]*data-id=/g) ?? []).length, 5);
+  for (const t of ['Rảnh, việc nền đang chạy', '1 agent, 4 lệnh nền', 'Chờ bạn duyệt', 'xin quyền chạy lệnh', 'Đang chạy lệnh', 'Đã tắt'])
+    assert.ok(list.includes(t), t);
+  assert.match(list, /Cùng sửa với other &lt;s&gt;: x\.go/);
+  assert.match(list, /5,6 tr token hôm nay/);
+  assert.match(list, /<b>đậm<\/b>/, '**x** becomes bold');
+  assert.doesNotMatch(list, /<script>|a <b>&/, 'session text is escaped');
+  assert.match(list, /class="h\d+"/);
+  assert.doesNotMatch(list, /style="/, 'no inline style attribute (blocked by the CSP)');
+  assert.match(els.summary.innerHTML, /1 chờ bạn duyệt/);
+  assert.match(els.summary.innerHTML, /Hôm nay 22,5 tr token/, 'dead sessions left out');
+});
+
+test('2. conversation: latest prompt + last reply; steps and files hidden until asked', () => {
+  const closed = runBoard([base], { open: [base.sessionId] }).els.list.innerHTML as string;
+  assert.match(closed, /class="msg you current"><div class="who">Bạn<\/div><div class="txt"><p>hỏi <b>đậm<\/b>/);
+  assert.match(closed, /class="msg claude current"><div class="who">Claude<\/div><div class="txt"><p>trả lời <b>x<\/b>/);
+  assert.ok(closed.indexOf('msg you current') < closed.indexOf('msg claude current'), 'question above the reply');
+  assert.doesNotMatch(closed, /class="info"/, 'session info folded by default');
+  assert.match(closed, /Hiện 2 bước Claude đã làm/, 'the last reply is shown above, not counted as a step');
+  assert.doesNotMatch(closed, /giữa chừng|class="tool"/, 'steps hidden');
+  assert.doesNotMatch(closed, /data-act="openFile"|toggleFiles/, 'files inside the folded session info');
+  const info = runBoard([base], { open: [base.sessionId], info: [base.sessionId] }).els.list.innerHTML as string;
+  assert.match(info, /Hiện 1 file đã sửa \(1 file trùng với session khác\)/);
+  assert.doesNotMatch(info, /data-act="openFile"/, 'file list hidden until asked');
+  const opened = runBoard([base], { open: [base.sessionId], steps: [base.sessionId], files: [base.sessionId], info: [base.sessionId] }).els.list.innerHTML as string;
+  assert.match(opened, /giữa chừng/);
+  assert.match(opened, /class="tool"><span class="tn">Bash<\/span>: ls/);
+  assert.match(opened, /data-act="openFile" data-file="\/w\/a\/x\.go"/);
+});
+
+test('3. two columns: list left, selected session detail right, width from state (clamped)', () => {
+  const { els, errors, vars } = runBoard(all, { layout: 'split', selected: sid(3), leftW: 9999 }, 1400);
+  assert.deepEqual(errors, []);
+  assert.equal(els.app.className, 'split');
+  assert.match(els.list.innerHTML, new RegExp(`class="waiting conf sel" data-id="${sid(3)}"`));
+  assert.doesNotMatch(els.list.innerHTML, /class="more/, 'no inline detail in two columns');
+  assert.match(els.detail.innerHTML, /<h2>a &lt;b&gt;&amp;<\/h2><span class="s">Chờ bạn duyệt/);
+  assert.equal(vars['--left'], '1080px', 'clamped to width - 320');
+  const narrow = runBoard(all, { layout: 'split' }, 600);
+  assert.equal(narrow.els.app.className, 'list', 'narrow window falls back to the list');
+  const unsel = runBoard(all, { layout: 'split', selected: 'gone' });
+  assert.match(unsel.els.detail.innerHTML, new RegExp(`data-id="${sid(3)}"`), 'first session in priority order (waiting) when the selected one is gone');
+});
+
+test('4. CSP: nonce on every script and style, nothing inline-allowed', () => {
+  const { html } = runBoard([], {});
+  const nonce = html.match(/nonce-([^']+)'/)![1];
+  assert.ok(!/unsafe-inline/.test(html));
+  for (const tag of html.match(/<(script|style)[^>]*>/g)!) assert.ok(tag.includes(`nonce="${nonce}"`), tag);
+});
+
+test('5. replies keep their layout: paragraphs, lists, tables, code, headings; text still escaped', () => {
+  const reply = [
+    'Kết quả **tốt**:',
+    '',
+    '| Mục | Số |',
+    '|---|---|',
+    '| đơn `A` | 12 |',
+    '',
+    '- một',
+    '  - con',
+    '1. bước một',
+    '',
+    '## Tiêu đề',
+    '```',
+    'go test <x>',
+    '```',
+    '> trích',
+    'dòng 1',
+    'dòng 2',
+  ].join('\n');
+  const s = { ...base, lastReply: { who: 'claude', text: reply }, recent: [{ who: 'you', text: 'câu 1\ncâu 2' }, { who: 'claude', text: reply }], steps: 1 };
+  const { els, errors } = runBoard([s], { open: [s.sessionId] });
+  assert.deepEqual(errors, []);
+  const h: string = els.list.innerHTML;
+  assert.match(h, /<p>Kết quả <b>tốt<\/b>:<\/p>/);
+  assert.match(h, /<table><tr><th>Mục<\/th><th>Số<\/th><\/tr><tr><td>đơn <code>A<\/code><\/td><td>12<\/td><\/tr><\/table>/);
+  assert.match(h, /<ul><li>một<\/li><li class="i1">con<\/li><\/ul><ol><li>bước một<\/li><\/ol>/);
+  assert.match(h, /<h4>Tiêu đề<\/h4>/);
+  assert.match(h, /<pre><code>go test &lt;x&gt;<\/code><\/pre>/);
+  assert.match(h, /<blockquote>trích<\/blockquote>/);
+  assert.match(h, /<p>dòng 1<br>dòng 2<\/p>/);
+  assert.match(h, /<p>câu 1<br>câu 2<\/p>/, 'the prompt keeps its line breaks');
+  assert.doesNotMatch(h, /Hiện \d+ bước/, 'the only step is the reply already shown');
+});
+
+test('6. chat: earlier exchanges above the current one, oldest first; a note while they load', () => {
+  const history = [
+    { prompt: { who: 'you', text: 'cũ 1' }, reply: { who: 'claude', text: 'đáp 1' }, steps: 3 },
+    { prompt: { who: 'you', text: 'cũ 2' }, steps: 0 },
+  ];
+  const s = { ...base, history };
+  const h = runBoard([s], { open: [s.sessionId] }).els.list.innerHTML as string;
+  assert.ok(h.indexOf('cũ 1') < h.indexOf('cũ 2'), 'oldest first');
+  assert.ok(h.indexOf('cũ 2') < h.indexOf('msg you current'), 'history above the current exchange');
+  assert.match(h, /đáp 1/);
+  assert.match(h, /Không có câu trả lời bằng chữ/);
+  assert.match(h, /3 bước/);
+  assert.match(h, /data-chat="/);
+  const loading = runBoard([{ ...base, history: [], historyCount: 4 }], { open: [base.sessionId] }).els.list.innerHTML as string;
+  assert.match(loading, /Đang tải 4 lượt trước/);
+});
+
+test('7. text with $ patterns is shown as written (no replacement-string surprises)', () => {
+  const reply = "- mục\n  tiếp $' và $& và $1";
+  const s = { ...base, lastReply: { who: 'claude', text: reply }, recent: [{ who: 'you', text: 'q' }, { who: 'claude', text: reply }], steps: 1 };
+  const h = runBoard([s], { open: [s.sessionId] }).els.list.innerHTML as string;
+  assert.match(h, /<li>mục<br>tiếp \$&#39; và \$&amp; và \$1<\/li>/);
+});
+
+test('8. needs-you first: waiting, then just finished (not yet seen), then busy; filters with counts; buttons under the chat', () => {
+  const t = Date.now();
+  const sessions = [
+    { ...base, sessionId: sid(1), name: 'idle-old', status: 'idle', statusSince: t - 3600e3, conflicts: [] },
+    { ...base, sessionId: sid(2), name: 'busy-one', status: 'busy', conflicts: [] },
+    { ...base, sessionId: sid(3), name: 'just-done', status: 'idle', statusSince: t - 60e3, conflicts: [] },
+    { ...base, sessionId: sid(4), name: 'asks-you', status: 'waiting', waitingFor: 'permission prompt', conflicts: [] },
+  ];
+  // seen: idle-old was looked at after it went idle; just-done finished after the last look
+  const st = { seenInit: true, seen: { [sid(1)]: t - 3600e3, [sid(3)]: t - 600e3 } };
+  const { els, errors } = runBoard(sessions, st);
+  assert.deepEqual(errors, []);
+  const order = [...(els.list.innerHTML as string).matchAll(/<span class="name">([^<]+)</g)].map((m) => m[1]);
+  assert.deepEqual(order, ['asks-you', 'just-done', 'busy-one', 'idle-old']);
+  assert.match(els.list.innerHTML, /class="idle done" data-id/);
+  assert.match(els.list.innerHTML, /Mới xong/);
+  const chips: string = els.filters.innerHTML;
+  assert.match(chips, /data-filter="waiting" aria-pressed="false">Chờ duyệt <span class="n">1/);
+  assert.match(chips, /data-filter="done" aria-pressed="false">Mới xong <span class="n">1/);
+  assert.doesNotMatch(chips, /data-filter="dead"/, 'no chip for an empty group');
+  const only = runBoard(sessions, { ...st, filter: 'done' }).els.list.innerHTML as string;
+  assert.deepEqual([...only.matchAll(/<span class="name">([^<]+)</g)].map((m) => m[1]), ['just-done']);
+  // opening it marks it seen
+  const viewed = runBoard(sessions, { ...st, open: [sid(3)] }).els.list.innerHTML as string;
+  assert.doesNotMatch(viewed, /class="idle done"/);
+  const split = runBoard(sessions, { ...st, layout: 'split', selected: sid(2) }).els.detail.innerHTML as string;
+  assert.ok(split.indexOf('data-chat=') < split.indexOf('data-act="openSession"'), 'buttons below the chat');
+});
+
+test('9. first data: sessions already idle count as seen', () => {
+  const t = Date.now();
+  const { els } = runBoard([{ ...base, status: 'idle', statusSince: t - 60e3, conflicts: [] }], {});
+  assert.doesNotMatch(els.list.innerHTML, /done/);
+});
+
+test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {
+  const t = Date.now();
+  const s = { ...base, status: 'waiting', waitingFor: 'permission prompt', statusSince: t - 60e3,
+    recent: [{ who: 'you', text: 'ask' }, { who: 'claude', text: 'mid' }, { who: 'tool', text: 'Bash: ls' }, { who: 'claude', text: 'answer' }],
+    lastReply: { who: 'claude', text: 'answer' } };
+  const html = boardHtml('x', 'en');
+  assert.match(html, /<html lang="en">/);
+  const { els, errors } = runBoard([s], { open: [s.sessionId], info: [s.sessionId] });
+  assert.deepEqual(errors, []);
+  // runBoard renders with the default (vi); the data message's lang switches it:
+  const en = runBoardLang([s], { open: [s.sessionId], info: [s.sessionId] }, 'en');
+  const h: string = en.els.list.innerHTML;
+  const r = runBoardLang([{ ...s, lastAction: 'Done.', lastActionReply: true }], {}, 'en').els.list.innerHTML as string;
+  assert.match(r, /class="action">Reply: Done\./);
+  for (const w of ['Waiting for you', 'permission to run a tool', 'Open Claude tab', 'Hide session info', 'Tokens today', '5.6M tokens today', 'Show 2 steps Claude took', 'You'])
+    assert.ok(h.includes(w), w);
+  assert.doesNotMatch(h + en.els.summary.innerHTML, /[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹđ]/i, 'no Vietnamese left');
+  assert.match(en.els.summary.innerHTML, /1 session: <span class="waitsum">1 waiting for you<\/span>/);
+  assert.equal(en.els.h1.textContent, 'Claude Code sessions');
+  assert.equal(en.els['lang-en'].attrs['aria-pressed'], 'true');
+  assert.match(els.list.innerHTML, /Chờ bạn duyệt/, 'Vietnamese by default');
+});
+
+function runBoardLang(sessions: unknown[], st: object, lang: string) {
+  const html = boardHtml('vscode-resource:');
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)![1];
+  const els: Record<string, any> = {};
+  const el = (id: string) =>
+    (els[id] ??= { id, innerHTML: '', textContent: '', hidden: false, className: '', clientWidth: 1400, attrs: {} as Record<string, string>,
+      addEventListener() {}, setAttribute(k: string, v: string) { this.attrs[k] = v; }, getBoundingClientRect: () => ({ left: 0 }), classList: { add() {}, remove() {} } });
+  let onMessage: ((e: { data: unknown }) => void) | undefined;
+  vm.runInNewContext(script, {
+    acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage() {} }),
+    document: { getElementById: el, addEventListener() {}, activeElement: null, querySelectorAll: () => [], documentElement: { style: { setProperty() {} } } },
+    window: { innerWidth: 1400, addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
+    setInterval: () => 0, Date, Math, JSON, String, Set, Object, console,
+  });
+  onMessage!({ data: { type: 'data', now: Date.now(), lang, sessions } });
+  return { els };
+}

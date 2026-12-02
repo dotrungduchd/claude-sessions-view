@@ -1,0 +1,829 @@
+import * as crypto from 'crypto';
+
+/**
+ * The board page. Two layouts: a list whose rows open in place, and two
+ * columns (sessions left, the selected session's detail right, resizable).
+ * Colours come from the editor theme (--vscode-*), so it follows light / dark /
+ * high contrast. The CSP allows no inline style attributes: sizes are classes
+ * or CSS variables set from script.
+ */
+export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  return /* html */ `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Sessions</title>
+<style nonce="${nonce}">
+  :root {
+    --busy: var(--vscode-charts-green, #3fb950);
+    --idle: var(--vscode-descriptionForeground);
+    --dead: var(--vscode-errorForeground);
+    --wait: var(--vscode-editorWarning-foreground, #cca700);
+    --line: var(--vscode-editorWidget-border, var(--vscode-panel-border, rgba(128,128,128,.25)));
+    --muted: var(--vscode-descriptionForeground);
+    --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
+    --left: 460px;
+    --you: var(--vscode-textLink-foreground, #3794ff);
+    --claude: var(--vscode-charts-green, #3fb950);
+    --tool: var(--vscode-symbolIcon-functionForeground, var(--vscode-charts-purple, #b180d7));
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; padding: 24px 32px 0;
+    display: flex; flex-direction: column;
+    background: var(--vscode-editor-background);
+    color: var(--vscode-editor-foreground);
+    font: 13px/1.5 var(--vscode-font-family);
+  }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; flex: none; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  .summary { color: var(--muted); }
+  .summary b { color: var(--busy); font-weight: 600; }
+  .summary .waitsum { color: var(--wait); font-weight: 600; }
+  .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 12px; padding: 2px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  .seg button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 12px; flex: none; }
+  .chip { font: inherit; font-size: 12px; padding: 1px 10px; border-radius: 12px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--vscode-editor-foreground); }
+  .chip .n { color: var(--muted); margin-left: 2px; }
+  .chip[aria-pressed="true"] { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border-color: transparent; }
+  .chip.waiting { border-color: color-mix(in srgb, var(--wait) 60%, transparent); }
+  .chip.waiting .n { color: var(--wait); font-weight: 600; }
+  .chip.done { border-color: color-mix(in srgb, var(--busy) 60%, transparent); }
+  .chip.done .n { color: var(--busy); font-weight: 600; }
+  .chip:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+  #app { flex: 1; min-height: 0; }
+  #app.list { overflow: auto; padding-bottom: 40px; }
+  #app.list #splitter, #app.list #right { display: none; }
+  #app.split { display: grid; grid-template-columns: var(--left) 7px minmax(0, 1fr); }
+  #left { min-width: 0; container-type: inline-size; }
+  #app.split #left, #app.split #right { overflow: auto; padding-bottom: 32px; }
+  #app.split #right { padding-left: 20px; }
+  #splitter { cursor: col-resize; position: relative; touch-action: none; }
+  #splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--line); }
+  #splitter:hover::after, #splitter.drag::after, #splitter:focus-visible::after { left: 2px; width: 3px; background: var(--vscode-focusBorder); }
+  #splitter:focus-visible { outline: none; }
+  body.dragging { user-select: none; cursor: col-resize; }
+
+  ol { list-style: none; margin: 0; padding: 0; max-width: 1180px; border-top: 1px solid var(--line); }
+  #list > li { border-bottom: 1px solid var(--line); }
+  .row {
+    display: grid; grid-template-columns: 4px minmax(0, 1fr) 216px 190px; gap: 0 18px; align-items: center;
+    width: 100%; padding: 12px 12px 12px 0; text-align: left; color: inherit; font: inherit;
+    background: none; border: 0; cursor: pointer;
+  }
+  .row:hover { background: var(--vscode-list-hoverBackground); }
+  .row:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  #app.split li.sel > .row { background: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground)); }
+  .mark { align-self: stretch; border-radius: 2px; background: var(--idle); opacity: .35; }
+  li.busy .mark { background: var(--busy); opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
+  li.dead .mark { background: var(--dead); opacity: .8; }
+  li.waiting .mark, li.conf .mark { background: var(--wait); animation: none; opacity: 1; }
+  li.bg .mark { background: var(--busy); opacity: .5; }
+  li.done .mark { background: var(--busy); opacity: 1; animation: none; }
+  li.done > .row { background: color-mix(in srgb, var(--busy) 9%, transparent); }
+  li.done .name::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--busy); vertical-align: middle; }
+  li.waiting > .row { background: color-mix(in srgb, var(--wait) 10%, transparent); }
+  @keyframes breathe { 50% { opacity: .45; } }
+
+  .main { min-width: 0; }
+  .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .proj { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .prompt, .action { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prompt { margin-top: 2px; color: var(--you); }
+  .prompt::before { content: '“'; color: var(--muted); }
+  .prompt::after { content: '”'; color: var(--muted); }
+  .action { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  li.dead .name, li.dead .prompt { color: var(--muted); }
+  .conflict { color: var(--wait); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .lane { display: grid; grid-template-rows: 30px auto; gap: 3px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 30px; border-bottom: 1px solid var(--line); }
+  .bars i { flex: 1; min-height: 1px; background: var(--idle); opacity: .55; border-radius: 1px 1px 0 0; }
+  .bars i.zero { opacity: .12; height: 4%; }
+  ${Array.from({ length: 10 }, (_, i) => `.bars i.h${i + 1} { height: ${(i + 1) * 10}%; }`).join('\n  ')}
+  li.busy .bars i:not(.zero), .busy .bars i:not(.zero) { background: var(--busy); opacity: .9; }
+  .axis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+
+  .state { text-align: right; font-variant-numeric: tabular-nums; }
+  .state .s { font-weight: 600; }
+  .busy .state .s, .bg .state .s, .busy > .dhead .s, .bg > .dhead .s { color: var(--busy); }
+  .waiting .state .s, .waiting > .dhead .s { color: var(--wait); }
+  .done .state .s, .done > .dhead .s { color: var(--busy); }
+  .dead .state .s, .dead > .dhead .s { color: var(--dead); }
+  .state .t { color: var(--muted); font-size: 12px; }
+  .tok { color: var(--muted); font-size: 11.5px; }
+
+  .more { padding: 4px 12px 16px 22px; }
+  .dhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .dhead h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  .dhead .s { font-weight: 600; }
+  .dhead .t { color: var(--muted); }
+  .detail dl { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px 16px; margin: 0 0 14px; }
+  .detail dt { color: var(--muted); }
+  .detail dd { margin: 0; overflow-wrap: anywhere; }
+  .detail dd.mono { font-family: var(--mono); font-size: 12px; }
+  .detail .t { color: var(--muted); font-size: 11.5px; }
+
+  .convo { margin: 0 0 16px; max-width: 900px; }
+  .turn { margin: 0 0 10px; padding: 8px 12px; border-left: 3px solid var(--line); border-radius: 0 4px 4px 0; }
+  .turn .who { font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+  /* The person's question stands out; Claude's reply is calmer; steps are muted. */
+  .turn.you { border-left-color: var(--you); background: color-mix(in srgb, var(--you) 13%, transparent); }
+  .turn.you .who { color: var(--you); font-weight: 600; }
+  .turn.claude { border-left-color: color-mix(in srgb, var(--claude) 70%, transparent); background: color-mix(in srgb, var(--claude) 6%, transparent); }
+  .turn.claude .who { color: var(--claude); font-weight: 600; }
+  .turn.pending { border-left-color: var(--line); }
+  /* Chat */
+  .chat { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 12px 4px 12px 0; border-top: 1px solid var(--line); max-height: 65vh; }
+  #app.split #right { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+  #app.split #detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #app.split .detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #app.split .detail .chat { flex: 1; min-height: 0; max-height: none; }
+  #app.split .info { max-height: 40vh; overflow: auto; flex: none; }
+  .actions { margin: 10px 0 12px; flex: none; }
+  .info { margin-bottom: 8px; }
+  .msg { max-width: 88%; padding: 8px 12px; border-radius: 10px; }
+  .msg .who { font-size: 11px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 8px; }
+  .msg .who .at { font-weight: normal; color: var(--muted); }
+  .msg.you { align-self: flex-end; background: color-mix(in srgb, var(--you) 22%, transparent); border: 1px solid color-mix(in srgb, var(--you) 45%, transparent); border-bottom-right-radius: 3px; }
+  .msg.you .who { color: var(--you); font-weight: 600; justify-content: flex-end; }
+  .msg.you .txt p:first-child { font-weight: 600; }
+  .msg.claude { align-self: flex-start; background: color-mix(in srgb, var(--claude) 7%, transparent); border: 1px solid color-mix(in srgb, var(--claude) 25%, transparent); border-bottom-left-radius: 3px; }
+  .msg.claude .who { color: var(--claude); font-weight: 600; }
+  .msg.pending { color: var(--muted); font-style: italic; }
+  .msg.step { max-width: 100%; padding: 4px 10px; background: none; border-style: dashed; }
+  .chatsteps { align-self: flex-start; color: var(--muted); font-size: 11.5px; padding-left: 4px; }
+  .chatnote { align-self: center; color: var(--muted); font-size: 11.5px; }
+  .chat .steps { align-self: stretch; margin: 0; }
+  .histbar { margin-top: 10px; }
+  .hist { margin-top: 10px; }
+  .hist .ex { padding: 10px 0 4px; border-top: 1px solid var(--line); opacity: .92; }
+  .hist .exsteps { margin: -4px 0 6px 15px; }
+  .turn.you .txt { font-weight: 600; }
+  .txt { overflow-wrap: anywhere; }
+  .txt p { margin: 0 0 8px; }
+  .txt p:last-child { margin-bottom: 0; }
+  .txt h4 { font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  .txt ul, .txt ol { margin: 0 0 8px; padding-left: 20px; }
+  .txt li { margin: 1px 0; }
+  .txt li.i1 { margin-left: 18px; }
+  .txt li.i2 { margin-left: 36px; }
+  .txt code { font-family: var(--mono); font-size: 12px; padding: 0 3px; border-radius: 3px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.15)); }
+  .txt pre { margin: 0 0 8px; padding: 8px 10px; overflow: auto; border-radius: 3px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.15)); }
+  .txt pre code { padding: 0; background: none; white-space: pre; }
+  .txt table { border-collapse: collapse; margin: 0 0 8px; font-size: 12.5px; }
+  .txt th, .txt td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+  .txt th { font-weight: 600; }
+  .txt blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
+  .turn.you .txt { font-weight: normal; }
+  .turn.you .txt p:first-child { font-weight: 600; }
+  .turn.pending .txt { color: var(--muted); font-style: italic; }
+  .steps { margin: 8px 0 0; padding: 8px 0 0 12px; border-left: 1px dashed var(--line); }
+  .steps .turn { margin-bottom: 6px; padding: 4px 10px; background: none; }
+  .steps .turn .who { font-weight: normal; }
+  .steps .tool { margin: 0 0 3px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .steps .tool .tn { color: var(--tool); font-weight: 600; }
+  .txt h4 { color: var(--you); }
+  .txt th { background: color-mix(in srgb, var(--you) 10%, transparent); }
+  .txt b { color: var(--vscode-editor-foreground); }
+
+  .files { list-style: none; margin: 6px 0 0; padding: 0; }
+  .files li { display: block; }
+  .files button { font-family: var(--mono); font-size: 12px; color: var(--vscode-textLink-foreground); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+  .files button:hover { text-decoration: underline; }
+  .files button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+  .files .hot button { color: var(--wait); }
+  .files .t { margin-left: 8px; white-space: nowrap; }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.b {
+    font: inherit; padding: 4px 12px; border-radius: 2px; cursor: pointer;
+    color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground);
+    border: 1px solid var(--vscode-button-border, transparent);
+  }
+  button.b.small { padding: 1px 10px; font-size: 12px; }
+  button.b.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+  button.b:hover { filter: brightness(1.1); }
+  button.b:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .empty, .err { color: var(--muted); padding: 24px 0; max-width: 1180px; }
+  .err { color: var(--vscode-errorForeground); }
+  .nosel { color: var(--muted); padding: 24px 0; }
+
+  /* Narrow list column (two columns, or a narrow tab): drop the activity bars. After the base rules so it wins. */
+  @container (max-width: 640px) {
+    .row { grid-template-columns: 4px minmax(0, 1fr) 150px; gap: 0 12px; }
+    .lane { display: none; }
+  }
+  @media (max-width: 760px) {
+    body { padding: 18px 16px 0; }
+    .row { grid-template-columns: 4px minmax(0, 1fr) 110px; }
+    .lane { display: none; }
+    .seg { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { li.busy .mark { animation: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h1"></h1>
+  <span class="summary" id="summary"></span>
+  <span class="tools">
+    <span class="seg" id="seg-layout" role="group">
+      <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
+    </span>
+    <span class="seg" id="seg-lang" role="group" aria-label="Language / Ngôn ngữ">
+      <button id="lang-vi" data-lang="vi">VI</button><button id="lang-en" data-lang="en">EN</button>
+    </span>
+    <span id="clock"></span>
+    <button class="b small" id="reload"></button>
+  </span>
+</header>
+<div id="filters" class="filters" role="group"></div>
+<div id="err" class="err" hidden></div>
+<main id="app" class="list">
+  <section id="left">
+    <ol id="list"></ol>
+    <div id="empty" class="empty" hidden></div>
+  </section>
+  <div id="splitter" role="separator" aria-orientation="vertical" aria-valuemin="260" tabindex="0"></div>
+  <section id="right"><div id="detail"></div></section>
+</main>
+
+<script nonce="${nonce}">
+  const vscode = acquireVsCodeApi();
+  const INITIAL_LANG = '${lang}';
+  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', selected: null, leftW: 460 }, vscode.getState() || {});
+  const open = new Set(state.open);
+  const filesOpen = new Set(state.files);
+  const stepsOpen = new Set(state.steps);
+  const histOpen = new Set(state.hist);
+  const infoOpen = new Set(state.info || []);
+  // seen[id] = the idle time the person has looked at; a later idle time = finished and not yet seen.
+  const seen = Object.assign({}, state.seen || {});
+  let filter = state.filter || 'all';
+  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, selected: state.selected, leftW: state.leftW });
+  let data = { now: Date.now(), sessions: [] };
+  let receivedAt = Date.now();
+  let gotData = false;
+
+  const $ = (id) => document.getElementById(id);
+  /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
+  const I18N = {
+    vi: {
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
+      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', filterLabel: 'Lọc theo trạng thái',
+      empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
+      sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
+      ago: (x) => x + ' trước', million: ' tr', thousand: ' k', decimal: ',',
+      agents: (n) => n + ' agent', shells: (n) => n + ' lệnh nền',
+      waitPermission: 'xin quyền chạy lệnh', waitAsking: 'đang hỏi bạn',
+      waiting: 'Chờ bạn duyệt', running: 'Đang chạy lệnh', busy: 'Đang làm', done: 'Mới xong', doneSub: (c) => 'lúc ' + c + ', chưa xem',
+      idleBg: 'Rảnh, việc nền đang chạy', idle: 'Rảnh', idleSub: (a) => 'từ ' + a + ' trước', dead: 'Đã tắt', deadSub: (p) => 'tiến trình ' + p + ' không còn', unknown: 'Không rõ',
+      fAll: 'Tất cả', fWaiting: 'Chờ duyệt', fDone: 'Mới xong', fBusy: 'Đang làm', fIdle: 'Rảnh', fDead: 'Đã tắt',
+      bar: (n, a, b) => n + ' lượt, ' + a + '–' + b + ' phút trước', noPrompt: 'chưa có câu hỏi',
+      conflict: (who, file, more) => 'Cùng sửa với ' + who + ': ' + file + (more ? ' và ' + more + ' file khác' : ''),
+      axisFrom: '6 giờ trước', axisNow: 'bây giờ', tokToday: (n) => n + ' token hôm nay',
+      loadingHist: (n) => 'Đang tải ' + n + ' lượt trước…', histCap: 'Giữ 30 lượt gần nhất trong phần hội thoại đã đọc. Muốn xem cũ hơn: Mở file hội thoại.',
+      you: 'Bạn', noReply: 'Không có câu trả lời bằng chữ', steps: (n) => n + ' bước', hideSteps: 'Ẩn các bước', showSteps: (n) => 'Hiện ' + n + ' bước Claude đã làm',
+      stepsOf: (a, b) => a + ' bước gần nhất trong ' + b + ' bước', pendingWait: 'Đang chờ bạn duyệt…', pendingWork: 'Claude đang làm…',
+      folder: 'Thư mục', started: 'Bắt đầu', bgWork: 'Việc nền', tokens: 'Token hôm nay',
+      tokDetail: (i, o, r, w) => ' (đầu vào ' + i + ', đầu ra ' + o + ', đọc cache ' + r + ', ghi cache ' + w + ')',
+      tokFrom: (c) => ', chỉ tính từ ' + c + ' (hội thoại quá dài để đọc lùi tới 0 giờ)',
+      edited: 'File đã sửa', filesBtn: (open, n, conf) => (open ? 'Ẩn' : 'Hiện') + ' ' + n + ' file đã sửa' + (conf ? ' (' + conf + ' file trùng với session khác)' : ''),
+      alsoEdited: (who) => ', ' + who + ' cũng sửa', moreFiles: (n) => 'và ' + n + ' file khác', transcript: 'Hội thoại',
+      openTab: 'Mở tab Claude', openFolder: 'Mở cửa sổ thư mục', openTranscript: 'Mở file hội thoại', copyId: 'Sao chép session id',
+      info: 'Thông tin session', hideInfo: 'Ẩn thông tin session',
+      summary: (c) => c.total + ' session: ' + (c.waiting ? '<span class="waitsum">' + c.waiting + ' chờ bạn duyệt</span>, ' : '') +
+        (c.busy ? '<b>' + c.busy + ' đang làm</b>, ' : '0 đang làm, ') + c.idle + ' rảnh' + (c.dead ? ', ' + c.dead + ' đã tắt' : '') + (c.unknown ? ', ' + c.unknown + ' không rõ' : '') +
+        (c.tok ? '. Hôm nay ' + c.tok + ' token' : ''),
+      readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
+    },
+    en: {
+      locale: 'en-GB', replyPrefix: 'Reply: ', title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
+      reload: 'Reload', reloadTitle: 'Read again now', filterLabel: 'Filter by state',
+      empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
+      sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
+      ago: (x) => x + ' ago', million: 'M', thousand: 'k', decimal: '.',
+      agents: (n) => n + (n === 1 ? ' agent' : ' agents'), shells: (n) => n + (n === 1 ? ' background command' : ' background commands'),
+      waitPermission: 'permission to run a tool', waitAsking: 'asking you',
+      waiting: 'Waiting for you', running: 'Running a command', busy: 'Working', done: 'Just finished', doneSub: (c) => 'at ' + c + ', not seen yet',
+      idleBg: 'Idle, background work running', idle: 'Idle', idleSub: (a) => 'for ' + a, dead: 'Ended', deadSub: (p) => 'process ' + p + ' is gone', unknown: 'Unknown',
+      fAll: 'All', fWaiting: 'Waiting', fDone: 'Just finished', fBusy: 'Working', fIdle: 'Idle', fDead: 'Ended',
+      bar: (n, a, b) => n + (n === 1 ? ' entry, ' : ' entries, ') + a + '–' + b + ' min ago', noPrompt: 'no question yet',
+      conflict: (who, file, more) => 'Also edited by ' + who + ': ' + file + (more ? ' and ' + more + ' more' : ''),
+      axisFrom: '6 h ago', axisNow: 'now', tokToday: (n) => n + ' tokens today',
+      loadingHist: (n) => 'Loading ' + n + ' earlier exchanges…', histCap: 'Keeping the last 30 exchanges of the part read. For older ones: Open transcript.',
+      you: 'You', noReply: 'No text reply', steps: (n) => n + (n === 1 ? ' step' : ' steps'), hideSteps: 'Hide steps', showSteps: (n) => 'Show ' + n + (n === 1 ? ' step' : ' steps') + ' Claude took',
+      stepsOf: (a, b) => 'last ' + a + ' of ' + b + ' steps', pendingWait: 'Waiting for your approval…', pendingWork: 'Claude is working…',
+      folder: 'Folder', started: 'Started', bgWork: 'Background work', tokens: 'Tokens today',
+      tokDetail: (i, o, r, w) => ' (input ' + i + ', output ' + o + ', cache read ' + r + ', cache write ' + w + ')',
+      tokFrom: (c) => ', counted from ' + c + ' only (transcript too long to read back to midnight)',
+      edited: 'Edited files', filesBtn: (open, n, conf) => (open ? 'Hide' : 'Show') + ' ' + n + (n === 1 ? ' edited file' : ' edited files') + (conf ? ' (' + conf + ' also edited by another session)' : ''),
+      alsoEdited: (who) => ', also edited by ' + who, moreFiles: (n) => 'and ' + n + ' more', transcript: 'Transcript',
+      openTab: 'Open Claude tab', openFolder: 'Open folder window', openTranscript: 'Open transcript', copyId: 'Copy session id',
+      info: 'Session info', hideInfo: 'Hide session info',
+      summary: (c) => c.total + (c.total === 1 ? ' session: ' : ' sessions: ') + (c.waiting ? '<span class="waitsum">' + c.waiting + ' waiting for you</span>, ' : '') +
+        (c.busy ? '<b>' + c.busy + ' working</b>, ' : '0 working, ') + c.idle + ' idle' + (c.dead ? ', ' + c.dead + ' ended' : '') + (c.unknown ? ', ' + c.unknown + ' unknown' : '') +
+        (c.tok ? '. Today ' + c.tok + ' tokens' : ''),
+      readAt: (c) => 'read at ' + c, nosel: 'Pick a session on the left.', readErr: (m) => 'Could not read the state: ' + m,
+    },
+  };
+  let lang = INITIAL_LANG;
+  const L = () => I18N[lang] || I18N.vi;
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function ago(ms, now) {
+    if (!ms) return '';
+    const s = Math.max(0, Math.round((now - ms) / 1000));
+    if (s < 60) return L().sec(s);
+    const m = Math.round(s / 60);
+    if (m < 60) return L().min(m);
+    const h = Math.floor(m / 60);
+    if (h < 24) return L().hour(h, m % 60);
+    return L().day(Math.floor(h / 24));
+  }
+  // Inline marks on already-escaped text: \`code\`, **bold**.
+  function inline(h) {
+    return h
+      .replace(/\`([^\`]+)\`/g, '<code>$1</code>')
+      .replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>');
+  }
+  const bold = inline;
+
+  /**
+   * A small Markdown subset for Claude's replies, on already-escaped text:
+   * paragraphs and line breaks, # headings, - / * / 1. lists (indent kept),
+   * | tables |, \`\`\` code blocks, > quotes. Anything else stays plain text.
+   */
+  function md(escaped) {
+    const lines = escaped.split('\\n');
+    const out = [];
+    let para = [];
+    let list = null; // { tag, items: [] }
+    const flushPara = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+    const flushList = () => { if (list) { out.push('<' + list.tag + '>' + list.items.join('') + '</' + list.tag + '>'); list = null; } };
+    const flush = () => { flushPara(); flushList(); };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\\s*\`\`\`/.test(line)) {
+        flush();
+        const code = [];
+        for (i++; i < lines.length && !/^\\s*\`\`\`/.test(lines[i]); i++) code.push(lines[i]);
+        out.push('<pre><code>' + code.join('\\n') + '</code></pre>');
+        continue;
+      }
+      if (/^\\s*\\|.*\\|\\s*$/.test(line)) {
+        flush();
+        const rows = [];
+        for (; i < lines.length && /^\\s*\\|.*\\|\\s*$/.test(lines[i]); i++) rows.push(lines[i]);
+        i--;
+        const cells = (r) => r.trim().replace(/^\\|/, '').replace(/\\|$/, '').split('|').map((c) => inline(c.trim()));
+        const body = rows.filter((r) => !/^\\s*\\|[\\s:|-]+\\|\\s*$/.test(r));
+        const head = rows.length > 1 && /^\\s*\\|[\\s:|-]+\\|\\s*$/.test(rows[1]);
+        out.push('<table>' + body.map((r, k) => '<tr>' + cells(r).map((c) => (head && k === 0 ? '<th>' + c + '</th>' : '<td>' + c + '</td>')).join('') + '</tr>').join('') + '</table>');
+        continue;
+      }
+      const h = /^(#{1,6})\\s+(.*)$/.exec(line);
+      if (h) { flush(); out.push('<h4>' + inline(h[2]) + '</h4>'); continue; }
+      const li = /^(\\s*)([-*•]|\\d+[.)])\\s+(.*)$/.exec(line);
+      if (li) {
+        flushPara();
+        const tag = /\\d/.test(li[2]) ? 'ol' : 'ul';
+        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
+        const depth = Math.min(2, Math.floor(li[1].replace(/\\t/g, '  ').length / 2));
+        list.items.push('<li' + (depth ? ' class="i' + depth + '"' : '') + '>' + inline(li[3]) + '</li>');
+        continue;
+      }
+      const q = /^&gt;\\s?(.*)$/.exec(line);
+      if (q) { flush(); out.push('<blockquote>' + inline(q[1]) + '</blockquote>'); continue; }
+      if (!line.trim()) { flush(); continue; }
+      if (list && /^\\s{2,}\\S/.test(line)) { list.items[list.items.length - 1] = list.items[list.items.length - 1].replace(/<\\/li>$/, () => '<br>' + inline(line.trim()) + '</li>'); continue; } // a function: the text may hold $& / $'
+      flushList();
+      para.push(line);
+    }
+    flush();
+    return out.join('');
+  }
+  const clock = (ms) => ms ? new Date(ms).toLocaleTimeString(L().locale, { hour12: false }) : '';
+  const dateTime = (ms) => ms ? new Date(ms).toLocaleString(L().locale, { hour12: false }) : '';
+  function size(b) {
+    if (!b) return '';
+    return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
+  }
+  function num(n) {
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', L().decimal) + L().million;
+    if (n >= 1e3) return Math.round(n / 1e3) + L().thousand;
+    return String(n);
+  }
+  const tokTotal = (t) => t.input + t.output + t.cacheRead + t.cacheWrite;
+  const rel = (file, cwd) => (cwd && file.startsWith(cwd + '/') ? file.slice(cwd.length + 1) : file);
+
+  function bgText(b) {
+    const p = [];
+    if (b.agents.length) p.push(L().agents(b.agents.length));
+    if (b.shells) p.push(L().shells(b.shells));
+    return p.join(', ');
+  }
+  const waitReason = (w) => (w === 'permission prompt' ? L().waitPermission : w || L().waitAsking);
+
+  function stateText(s, now) {
+    const T = L();
+    if (s.status === 'waiting') return [T.waiting, waitReason(s.waitingFor) + ', ' + ago(s.statusSince, now)];
+    if (s.running) return [T.running, ago(s.running.since, now)];
+    if (s.status === 'busy') return [T.busy, ago(s.statusSince, now)];
+    if (isDone(s)) return [T.done, T.doneSub(clock(s.statusSince))];
+    if (s.status === 'idle' && s.background) return [T.idleBg, bgText(s.background)];
+    if (s.status === 'idle') return [T.idle, T.idleSub(ago(s.statusSince, now))];
+    if (s.status === 'dead') return [T.dead, T.deadSub(s.pid)];
+    return [T.unknown, ''];
+  }
+  /** Finished (busy -> idle) after the person last looked at it, nothing left running. */
+  const isDone = (s) => s.status === 'idle' && !s.background && (seen[s.sessionId] || 0) < (s.statusSince || 0);
+  /** Filter group of a session. */
+  const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? 'idle' : 'dead');
+  /** Order: what needs the person first (waiting, just finished), then work in progress, then the rest. */
+  const rank = (s) => ({ waiting: 0, done: 1, busy: 2, idle: s.background ? 3 : 4, dead: s.status === 'unknown' ? 5 : 6 })[group(s)];
+  const cls = (s) => s.status + (isDone(s) ? ' done' : '') + (s.status === 'idle' && s.background ? ' bg' : '') + (s.conflicts && s.conflicts.length ? ' conf' : '');
+  const FILTERS = () => [['all', L().fAll], ['waiting', L().fWaiting], ['done', L().fDone], ['busy', L().fBusy], ['idle', L().fIdle], ['dead', L().fDead]];
+
+  function bars(a) {
+    const max = Math.max(1, ...a);
+    // Heights as classes h1..h10: the CSP allows no inline style attributes.
+    return a.map((n, i) => {
+      const h = n ? Math.max(1, Math.min(10, Math.round(10 * Math.log1p(n) / Math.log1p(max)))) : 0;
+      const t = (a.length - i) * 15;
+      return '<i class="' + (n ? 'h' + h : 'zero') + '" title="' + L().bar(n, t - 15, t) + '"></i>';
+    }).join('');
+  }
+
+  function rowHtml(s, now, expanded) {
+    const [st, t] = stateText(s, now);
+    return '<button class="row" data-act="row" aria-expanded="' + expanded + '">' +
+      '<span class="mark"></span>' +
+      '<span class="main">' +
+        '<span class="title"><span class="name">' + esc(s.name) + '</span><span class="proj">' + esc(s.project) + '</span></span>' +
+        (s.lastPrompt ? '<div class="prompt">' + esc(s.lastPrompt) + '</div>' : '<div class="action">' + L().noPrompt + '</div>') +
+        (s.lastAction ? '<div class="action">' + (s.lastActionReply ? L().replyPrefix : '') + esc(s.lastAction) + (s.lastActionAt ? ', ' + esc(L().ago(ago(s.lastActionAt, now))) : '') + '</div>' : '') +
+        (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +
+      '</span>' +
+      '<span class="lane"><span class="bars">' + bars(s.activity) + '</span><span class="axis"><span>' + L().axisFrom + '</span><span>' + L().axisNow + '</span></span></span>' +
+      '<span class="state"><div class="s">' + esc(st) + '</div><div class="t">' + esc(t) + '</div>' + (s.tokensToday ? '<div class="tok">' + esc(L().tokToday(num(tokTotal(s.tokensToday)))) + '</div>' : '') + '</span>' +
+    '</button>';
+  }
+
+  /** "Bash: Run tests" -> the tool name coloured, the rest plain. */
+  function toolLine(t) {
+    const m = /^([^:\\s]+): ([\\s\\S]*)$/.exec(t);
+    return m ? '<span class="tn">' + esc(m[1]) + '</span>: ' + esc(m[2]) : '<span class="tn">' + esc(t) + '</span>';
+  }
+
+  /** One chat message: the person on the right, Claude on the left. */
+  function msg(r, who, extra) {
+    return '<div class="msg ' + r.who + (extra ? ' ' + extra : '') + '"><div class="who">' + who + (r.at ? '<span class="at">' + esc(dateTime(r.at)) + '</span>' : '') + '</div><div class="txt">' + md(esc(r.text)) + '</div></div>';
+  }
+
+  /**
+   * The conversation as a chat, oldest at the top: earlier exchanges (prompt and
+   * last reply), then the current one (prompt, its steps behind a button, the
+   * last reply or "working"). It scrolls on its own; see keepScroll.
+   */
+  function chatHtml(s) {
+    let h = '';
+    const hist = s.history || [];
+    if (s.historyCount && !hist.length) h += '<div class="chatnote">' + L().loadingHist(s.historyCount) + '</div>';
+    else if (hist.length >= 30) h += '<div class="chatnote">' + L().histCap + '</div>';
+    for (const x of hist) {
+      h += msg(x.prompt, L().you);
+      h += x.reply ? msg(x.reply, 'Claude') : '<div class="msg claude pending"><div class="txt">' + L().noReply + '</div></div>';
+      if (x.steps) h += '<div class="chatsteps">' + L().steps(x.steps) + '</div>';
+    }
+    const first = s.recent && s.recent[0] && s.recent[0].who === 'you' ? s.recent[0] : null;
+    const prompt = first ? first : s.lastPrompt ? { who: 'you', text: s.lastPrompt, at: s.lastPromptAt } : null;
+    if (prompt) h += msg(prompt, L().you, 'current');
+    let steps = first ? s.recent.slice(1) : s.recent || [];
+    const last = steps[steps.length - 1];
+    const replyIsLast = !!(s.lastReply && last && last.who === 'claude' && last.text === s.lastReply.text && last.at === s.lastReply.at);
+    if (replyIsLast) steps = steps.slice(0, -1);
+    const total = Math.max(0, (s.steps || 0) - (replyIsLast ? 1 : 0));
+    if (total) {
+      const isOpen = stepsOpen.has(s.sessionId);
+      h += '<div class="chatsteps"><button class="b small" data-act="toggleSteps" aria-expanded="' + isOpen + '">' + (isOpen ? L().hideSteps : L().showSteps(total)) + '</button></div>';
+      if (isOpen) {
+        h += '<div class="steps">' + (total > steps.length ? '<div class="t">' + L().stepsOf(steps.length, total) + '</div>' : '') +
+          steps.map((r) => (r.who === 'tool' ? '<div class="tool">' + toolLine(r.text) + '</div>' : msg(r, 'Claude', 'step'))).join('') + '</div>';
+      }
+    }
+    if (s.lastReply) h += msg(s.lastReply, 'Claude', 'current');
+    else if (s.status === 'busy' || s.status === 'waiting') h += '<div class="msg claude pending"><div class="txt">' + (s.status === 'waiting' ? L().pendingWait : L().pendingWork) + '</div></div>';
+    if (!h) return '';
+    return '<div class="chat" data-chat="' + esc(s.sessionId) + '">' + h + '</div>';
+  }
+
+  function infoHtml(s, now) {
+    const id = esc(s.sessionId);
+    return '<dl>' +
+        '<dt>' + L().folder + '</dt><dd class="mono">' + esc(s.cwd) + '</dd>' +
+        '<dt>' + L().started + '</dt><dd>' + esc(dateTime(s.startedAt)) + ' (' + esc(L().ago(ago(s.startedAt, now))) + ')</dd>' +
+        '<dt>Session id</dt><dd class="mono">' + id + ', pid ' + s.pid + '</dd>' +
+        (s.background ? '<dt>' + L().bgWork + '</dt><dd>' + esc(bgText(s.background)) + (s.background.agents.length ? ': ' + esc(s.background.agents.join('; ')) : '') + '</dd>' : '') +
+        (s.tokensToday ? '<dt>' + L().tokens + '</dt><dd>' + esc(num(tokTotal(s.tokensToday))) + esc(L().tokDetail(num(s.tokensToday.input), num(s.tokensToday.output), num(s.tokensToday.cacheRead), num(s.tokensToday.cacheWrite))) + (s.tokensFrom ? esc(L().tokFrom(clock(s.tokensFrom))) : '') + '</dd>' : '') +
+        (s.edited && s.edited.length ? '<dt>' + L().edited + '</dt><dd>' +
+          '<button class="b small" data-act="toggleFiles" aria-expanded="' + filesOpen.has(s.sessionId) + '">' + L().filesBtn(filesOpen.has(s.sessionId), s.edited.length, (s.conflicts || []).length) + '</button>' +
+          (filesOpen.has(s.sessionId) ? '<ul class="files">' + s.edited.slice(0, 20).map((e) => {
+            const c = (s.conflicts || []).find((x) => x.file === e.file);
+            return '<li class="' + (c ? 'hot' : '') + '"><button data-act="openFile" data-file="' + esc(e.file) + '" title="' + esc(e.file) + '">' + esc(rel(e.file, s.cwd)) + '</button><span class="t">' + esc(L().ago(ago(e.at, now))) + (c ? L().alsoEdited(esc(c.with.join(', '))) : '') + '</span></li>';
+          }).join('') + '</ul>' + (s.edited.length > 20 ? '<span class="t">' + L().moreFiles(s.edited.length - 20) + '</span>' : '') : '') +
+        '</dd>' : '') +
+        (s.transcriptBytes ? '<dt>' + L().transcript + '</dt><dd>' + esc(size(s.transcriptBytes)) + '</dd>' : '') +
+      '</dl>';
+  }
+
+  function actionsHtml(s) {
+    return '<div class="actions">' +
+        (s.canOpenTab ? '<button class="b primary" data-act="openSession">' + L().openTab + '</button>' : '') +
+        (s.here ? '' : '<button class="b' + (s.canOpenTab ? '' : ' primary') + '" data-act="openFolder">' + L().openFolder + '</button>') +
+        (s.transcriptPath ? '<button class="b" data-act="openTranscript">' + L().openTranscript + '</button>' : '') +
+        '<button class="b" data-act="copyId">' + L().copyId + '</button>' +
+        '<button class="b" data-act="toggleInfo" aria-expanded="' + infoOpen.has(s.sessionId) + '">' + (infoOpen.has(s.sessionId) ? L().hideInfo : L().info) + '</button>' +
+      '</div>';
+  }
+
+  function detailHtml(s, now, withHead) {
+    const [st, t] = stateText(s, now);
+    return (withHead ? '<div class="dhead"><h2>' + esc(s.name) + '</h2><span class="s">' + esc(st) + '</span><span class="t">' + esc(t) + '</span></div>' : '') +
+      chatHtml(s) +
+      actionsHtml(s) +
+      (infoOpen.has(s.sessionId) ? '<div class="info">' + infoHtml(s, now) + '</div>' : '');
+  }
+
+  /** Where each chat was scrolled to, so a redraw keeps the place (at the bottom it follows new messages). */
+  function chatScroll() {
+    const m = {};
+    for (const c of document.querySelectorAll('[data-chat]')) {
+      m[c.dataset.chat] = { top: c.scrollTop, bottom: c.scrollHeight - c.scrollTop - c.clientHeight < 40 };
+    }
+    return m;
+  }
+  function keepScroll(saved) {
+    for (const c of document.querySelectorAll('[data-chat]')) {
+      const s = saved[c.dataset.chat];
+      c.scrollTop = s && !s.bottom ? s.top : c.scrollHeight;
+    }
+  }
+
+  /** Tell the extension which sessions are shown open, so only those carry their history. */
+  let sentVisible = '';
+  function reportVisible() {
+    const ids = layout() === 'split' ? (state.selected ? [state.selected] : []) : [...open];
+    const key = ids.slice().sort().join(',');
+    if (key !== sentVisible) {
+      sentVisible = key;
+      vscode.postMessage({ type: 'visible', ids });
+    }
+  }
+
+  const layout = () => (window.innerWidth < 760 ? 'list' : state.layout);
+
+  const MIN_W = 260;
+  const maxW = () => Math.max(MIN_W + 20, ($('app').clientWidth || window.innerWidth) - 320);
+  /** state.leftW is the person's preference; only the value on screen is clamped (a narrow window must not shrink it). */
+  function applyWidth() {
+    if (!Number.isFinite(state.leftW)) state.leftW = 460;
+    const w = Math.round(Math.min(Math.max(state.leftW, MIN_W), maxW()));
+    document.documentElement.style.setProperty('--left', w + 'px');
+    const sp = $('splitter');
+    sp.setAttribute('aria-valuenow', String(w));
+    sp.setAttribute('aria-valuemax', String(maxW()));
+    return w;
+  }
+
+  let deferred = false;
+  const selecting = () => {
+    const sel = document.getSelection && document.getSelection();
+    return !!(sel && !sel.isCollapsed && sel.toString() && $('app').contains(sel.anchorNode));
+  };
+
+  function render() {
+    // Text being selected (to copy): redraw once the selection is gone.
+    if (selecting()) {
+      deferred = true;
+      return;
+    }
+    deferred = false;
+    // Keep keyboard focus across the redraw, in the same column, without scrolling.
+    const f = document.activeElement;
+    const holder = f && f.closest && f.closest('[data-id]');
+    const root = holder && (holder.closest('#detail') ? 'detail' : 'list');
+    const focus = holder ? [root, holder.dataset.id, f.dataset.act, f.dataset.file] : null;
+    const scroll = chatScroll();
+    draw();
+    keepScroll(scroll);
+    reportVisible();
+    if (focus) {
+      const h = [...$(focus[0]).querySelectorAll('[data-id]')].find((x) => x.dataset.id === focus[1]);
+      const el = h && [...h.querySelectorAll('[data-act="' + focus[2] + '"]')].find((x) => !focus[3] || x.dataset.file === focus[3]);
+      if (el) el.focus({ preventScroll: true });
+    }
+  }
+  document.addEventListener('selectionchange', () => { if (deferred && !selecting()) render(); });
+
+  /** Fixed page text in the current language. */
+  function chrome() {
+    const T = L();
+    document.documentElement.lang = lang;
+    $('h1').textContent = T.title;
+    $('seg-layout').setAttribute('aria-label', T.layout);
+    $('lay-list').textContent = T.layList;
+    $('lay-split').textContent = T.laySplit;
+    $('reload').textContent = T.reload;
+    $('reload').setAttribute('title', T.reloadTitle);
+    $('filters').setAttribute('aria-label', T.filterLabel);
+    $('empty').textContent = T.empty;
+    $('splitter').setAttribute('aria-label', T.splitter);
+    $('lang-vi').setAttribute('aria-pressed', String(lang === 'vi'));
+    $('lang-en').setAttribute('aria-pressed', String(lang === 'en'));
+  }
+
+  function draw() {
+    chrome();
+    const now = data.now + (Date.now() - receivedAt);
+    // First data: what is idle now counts as seen (only later finishes are "new").
+    if (gotData && !state.seenInit) {
+      for (const s of data.sessions) if (seen[s.sessionId] === undefined) seen[s.sessionId] = s.statusSince || 0;
+      state.seenInit = true;
+    }
+    // Looking at a session marks it seen (before anything is drawn).
+    const viewed = layout() === 'split' ? [state.selected] : [...open];
+    let changed = false;
+    for (const x of data.sessions) if (viewed.includes(x.sessionId) && isDone(x)) { seen[x.sessionId] = x.statusSince; changed = true; }
+    if (changed) save();
+    const all = data.sessions.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    const counts = { all: all.length };
+    for (const s of all) counts[group(s)] = (counts[group(s)] || 0) + 1;
+    if (gotData && filter !== 'all' && !counts[filter]) filter = 'all'; // the group emptied (not before the first data)
+    $('filters').innerHTML = all.length ? FILTERS().filter(([k]) => k === 'all' || counts[k]).map(([k, label]) =>
+      '<button class="chip ' + k + '" data-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + label + ' <span class="n">' + (counts[k] || 0) + '</span></button>').join('') : '';
+    const list = filter === 'all' ? all : all.filter((s) => group(s) === filter);
+    const lay = layout();
+    $('app').className = lay;
+    $('lay-list').setAttribute('aria-pressed', String(lay === 'list'));
+    $('lay-split').setAttribute('aria-pressed', String(lay === 'split'));
+    if (lay === 'split') applyWidth();
+
+    const n = (st) => all.filter((s) => s.status === st).length;
+    const tokDay = all.reduce((a, s) => a + (s.status !== 'dead' && s.tokensToday ? tokTotal(s.tokensToday) : 0), 0);
+    $('summary').innerHTML = list.length
+      ? L().summary({ total: all.length, waiting: n('waiting'), busy: n('busy'), idle: n('idle'), dead: n('dead'), unknown: n('unknown'), tok: tokDay ? esc(num(tokDay)) : '' })
+      : '';
+    $('clock').textContent = L().readAt(clock(data.now));
+    $('empty').hidden = all.length > 0;
+
+    if (lay === 'split' && list.length && !list.some((s) => s.sessionId === state.selected)) state.selected = list[0].sessionId;
+    // Forget toggles of sessions that are gone (only once real data has arrived).
+    const ids = new Set(all.map((s) => s.sessionId));
+    if (gotData)
+      for (const set of [open, filesOpen, stepsOpen, histOpen, infoOpen]) for (const id of [...set]) if (!ids.has(id)) set.delete(id);
+    $('list').innerHTML = list.map((s) => {
+      const id = esc(s.sessionId);
+      if (lay === 'split') {
+        const sel = s.sessionId === state.selected;
+        return '<li class="' + cls(s) + (sel ? ' sel' : '') + '" data-id="' + id + '">' + rowHtml(s, now, sel) + '</li>';
+      }
+      const isOpen = open.has(s.sessionId);
+      return '<li class="' + cls(s) + '" data-id="' + id + '">' + rowHtml(s, now, isOpen) +
+        (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : '') + '</li>';
+    }).join('');
+
+    const s = lay === 'split' ? list.find((x) => x.sessionId === state.selected) : null;
+    $('detail').innerHTML = s
+      ? '<div class="detail ' + cls(s) + '" data-id="' + esc(s.sessionId) + '">' + detailHtml(s, now, true) + '</div>'
+      : lay === 'split' ? '<div class="nosel">' + L().nosel + '</div>' : '';
+  }
+
+  function toggleIn(set, id) {
+    set.has(id) ? set.delete(id) : set.add(id);
+    save();
+    render();
+  }
+
+  document.addEventListener('click', (e) => {
+    const lg = e.target.closest('[data-lang]');
+    if (lg) {
+      lang = lg.dataset.lang;
+      vscode.postMessage({ type: 'lang', lang }); // the extension keeps it (status bar and notifications follow)
+      render();
+      return;
+    }
+    const fb = e.target.closest('[data-filter]');
+    if (fb) {
+      filter = fb.dataset.filter;
+      save();
+      render();
+      return;
+    }
+    const lb = e.target.closest('[data-layout]');
+    if (lb) {
+      state.layout = lb.dataset.layout;
+      save();
+      render();
+      return;
+    }
+    const btn = e.target.closest('[data-act]');
+    if (!btn || btn.id === 'reload') return;
+    const holder = btn.closest('[data-id]');
+    const id = holder && holder.dataset.id;
+    if (!id) return;
+    const act = btn.dataset.act;
+    if (act === 'row') {
+      if (layout() === 'split') {
+        state.selected = id;
+        save();
+        render();
+      } else toggleIn(open, id);
+      return;
+    }
+    if (act === 'toggleFiles') return toggleIn(filesOpen, id);
+    if (act === 'toggleSteps') return toggleIn(stepsOpen, id);
+    if (act === 'toggleHist') return toggleIn(histOpen, id);
+    if (act === 'toggleInfo') return toggleIn(infoOpen, id);
+    vscode.postMessage({ type: act, sessionId: id, file: btn.dataset.file });
+  });
+
+  // Two columns: up / down move the selection.
+  document.addEventListener('keydown', (e) => {
+    if (layout() !== 'split' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    const row = e.target.closest && e.target.closest('.row');
+    if (!row) return;
+    const ids = data.sessions.map((s) => s.sessionId);
+    const from = row.closest('[data-id]');
+    const i = ids.indexOf(from ? from.dataset.id : state.selected) + (e.key === 'ArrowDown' ? 1 : -1);
+    if (i < 0 || i >= ids.length) return;
+    e.preventDefault();
+    state.selected = ids[i];
+    save();
+    draw();
+    const li = [...document.querySelectorAll('#list > li')].find((x) => x.dataset.id === ids[i]);
+    if (li) li.querySelector('.row').focus({ preventScroll: false });
+  });
+
+  // Splitter: drag, arrows, double-click to reset.
+  const sp = $('splitter');
+  sp.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    sp.setPointerCapture(e.pointerId);
+    sp.classList.add('drag');
+    document.body.classList.add('dragging');
+    const left = $('app').getBoundingClientRect().left;
+    const move = (ev) => { state.leftW = Math.min(Math.max(ev.clientX - left, MIN_W), maxW()); applyWidth(); };
+    const end = () => {
+      sp.classList.remove('drag');
+      document.body.classList.remove('dragging');
+      sp.removeEventListener('pointermove', move);
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) sp.removeEventListener(t, end);
+      save();
+    };
+    sp.addEventListener('pointermove', move);
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) sp.addEventListener(t, end);
+  });
+  sp.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    state.leftW = applyWidth() + (e.key === 'ArrowRight' ? 24 : -24);
+    state.leftW = Math.min(Math.max(state.leftW, MIN_W), maxW());
+    applyWidth();
+    save();
+  });
+  sp.addEventListener('dblclick', () => { state.leftW = 460; applyWidth(); save(); });
+  window.addEventListener('resize', () => render());
+
+  $('reload').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
+
+  window.addEventListener('message', (e) => {
+    const m = e.data;
+    if (m.type === 'data') {
+      data = m; receivedAt = Date.now(); gotData = true;
+      if (m.lang === 'vi' || m.lang === 'en') lang = m.lang;
+      $('err').hidden = true;
+      render();
+    } else if (m.type === 'error') {
+      $('err').textContent = L().readErr(m.message);
+      $('err').hidden = false;
+    }
+  });
+  setInterval(render, 15000);
+  render();
+</script>
+</body>
+</html>`;
+}

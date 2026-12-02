@@ -1,0 +1,83 @@
+{
+  "name": "claude-sessions-view",
+  "displayName": "Claude Sessions",
+  "description": "Every Claude Code session on this machine and what it is doing, in an editor tab.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:claudeSessions.board"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "claudeSessions.open",
+        "title": "Claude Sessions: Open board"
+      }
+    ],
+    "configuration": {
+      "title": "Claude Sessions",
+      "properties": {
+        "claudeSessions.claudeDir": {
+          "type": "string",
+          "default": "",
+          "description": "Claude config directory (default ~/.claude)."
+        },
+        "claudeSessions.refreshSeconds": {
+          "type": "number",
+          "default": 5,
+          "minimum": 2,
+          "description": "How often the board re-reads the session files while it is visible."
+        },
+        "claudeSessions.notify": {
+          "type": "boolean",
+          "default": true,
+          "description": "Notify when a session finishes its work or may be waiting for your approval."
+        },
+        "claudeSessions.notifyMuted": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Session names (or ids) that never notify."
+        },
+        "claudeSessions.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "vi",
+            "en"
+          ],
+          "enumDescriptions": [
+            "Cursor's display language",
+            "Tiếng Việt",
+            "English"
+          ],
+          "default": "auto",
+          "description": "Language of the board, the status bar and the notifications."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test out/test/*.test.js",
+    "package": "tsc -p . && vsce package --no-dependencies --allow-missing-repository --skip-license -o claude-sessions-view.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.4.0"
+  }
+}
