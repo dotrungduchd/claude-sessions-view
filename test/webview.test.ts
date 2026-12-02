@@ -193,9 +193,13 @@ test('8. needs-you first: waiting, then just finished (not yet seen), then busy;
   assert.doesNotMatch(chips, /data-filter="dead"/, 'no chip for an empty group');
   const only = runBoard(sessions, { ...st, filter: 'done' }).els.list.innerHTML as string;
   assert.deepEqual([...only.matchAll(/<span class="name">([^<]+)</g)].map((m) => m[1]), ['just-done']);
-  // opening it marks it seen
+  // opening it does NOT mark it seen; the button does
   const viewed = runBoard(sessions, { ...st, open: [sid(3)] }).els.list.innerHTML as string;
-  assert.doesNotMatch(viewed, /class="idle done"/);
+  assert.match(viewed, /class="idle done"/, 'still "just finished" after opening');
+  assert.match(viewed, /data-act="markSeen">Đánh dấu đã xem</);
+  assert.equal((viewed.match(/data-act="markSeen"/g) ?? []).length, 1, 'only on the finished session');
+  const marked = runBoard(sessions, { ...st, open: [sid(3)], seen: { ...st.seen, [sid(3)]: t - 60e3 } }).els.list.innerHTML as string;
+  assert.doesNotMatch(marked, /class="idle done"|markSeen/, 'seen once marked at its idle time');
   const split = runBoard(sessions, { ...st, layout: 'split', selected: sid(2) }).els.detail.innerHTML as string;
   assert.ok(split.indexOf('data-chat=') < split.indexOf('data-act="openSession"'), 'buttons below the chat');
 });

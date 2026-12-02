@@ -210,6 +210,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
     color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground);
     border: 1px solid var(--vscode-button-border, transparent);
   }
+  button.b.seenbtn { color: var(--busy); background: color-mix(in srgb, var(--busy) 16%, transparent); border-color: color-mix(in srgb, var(--busy) 70%, transparent); font-weight: 600; }
   button.b.small { padding: 1px 10px; font-size: 12px; }
   button.b.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   button.b:hover { filter: brightness(1.1); }
@@ -279,7 +280,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
@@ -308,7 +309,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
       reload: 'Reload', reloadTitle: 'Read again now', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
@@ -447,7 +448,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
     if (s.status === 'dead') return [T.dead, T.deadSub(s.pid)];
     return [T.unknown, ''];
   }
-  /** Finished (busy -> idle) after the person last looked at it, nothing left running. */
+  /** Finished (busy -> idle) after the person last marked it seen (the "Mark as seen" button), nothing left running. */
   const isDone = (s) => s.status === 'idle' && !s.background && (seen[s.sessionId] || 0) < (s.statusSince || 0);
   /** Filter group of a session. */
   const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? 'idle' : 'dead');
@@ -550,6 +551,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
 
   function actionsHtml(s) {
     return '<div class="actions">' +
+        (isDone(s) ? '<button class="b seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
         (s.canOpenTab ? '<button class="b primary" data-act="openSession">' + L().openTab + '</button>' : '') +
         (s.here ? '' : '<button class="b' + (s.canOpenTab ? '' : ' primary') + '" data-act="openFolder">' + L().openFolder + '</button>') +
         (s.transcriptPath ? '<button class="b" data-act="openTranscript">' + L().openTranscript + '</button>' : '') +
@@ -662,11 +664,6 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
       for (const s of data.sessions) if (seen[s.sessionId] === undefined) seen[s.sessionId] = s.statusSince || 0;
       state.seenInit = true;
     }
-    // Looking at a session marks it seen (before anything is drawn).
-    const viewed = layout() === 'split' ? [state.selected] : [...open];
-    let changed = false;
-    for (const x of data.sessions) if (viewed.includes(x.sessionId) && isDone(x)) { seen[x.sessionId] = x.statusSince; changed = true; }
-    if (changed) save();
     const all = data.sessions.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
     const counts = { all: all.length };
     for (const s of all) counts[group(s)] = (counts[group(s)] || 0) + 1;
@@ -756,6 +753,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi'): string {
     if (act === 'toggleSteps') return toggleIn(stepsOpen, id);
     if (act === 'toggleHist') return toggleIn(histOpen, id);
     if (act === 'toggleInfo') return toggleIn(infoOpen, id);
+    if (act === 'markSeen') {
+      const x = data.sessions.find((y) => y.sessionId === id);
+      if (x) seen[id] = x.statusSince || Date.now();
+      save();
+      render();
+      return;
+    }
     vscode.postMessage({ type: act, sessionId: id, file: btn.dataset.file });
   });
 
