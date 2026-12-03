@@ -106,7 +106,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     width: 100%; padding: 12px 12px 12px 0; text-align: left; color: inherit; font: inherit;
     background: none; border: 0; cursor: pointer;
   }
-  .row:hover { background: var(--hover); }
+  /* The row and its button bar light up together, so the buttons sit inside the hover, not on its edge. */
+  li:hover > .row, li:hover > .quick { background: var(--hover); }
   .row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
   #app.split li.sel > .row { background: var(--sel); }
   .mark { align-self: stretch; border-radius: 2px; background: var(--idle); opacity: .35; }
@@ -118,6 +119,15 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   li.done > .row { background: color-mix(in srgb, var(--busy) 9%, transparent); }
   li.done .name::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--busy); vertical-align: middle; }
   li.waiting > .row { background: color-mix(in srgb, var(--wait) 10%, transparent); }
+  /* Working sessions stand out; plain idle ones step back (clear again on hover or when selected). */
+  li.busy > .row, li.busy > .quick { background: color-mix(in srgb, var(--busy) 7%, transparent); }
+  li.bg > .row, li.bg > .quick { background: color-mix(in srgb, var(--busy) 4%, transparent); }
+  li.idle:not(.done):not(.bg):not(.sel) > .row .main,
+  li.idle:not(.done):not(.bg):not(.sel) > .row .state,
+  li.idle:not(.done):not(.bg):not(.sel) > .row .lane { opacity: .55; transition: opacity .15s; }
+  li.idle:not(.done):not(.bg):hover > .row .main,
+  li.idle:not(.done):not(.bg):hover > .row .state,
+  li.idle:not(.done):not(.bg):hover > .row .lane { opacity: 1; }
   @keyframes breathe { 50% { opacity: .45; } }
 
   .main { min-width: 0; }
@@ -152,7 +162,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .more { padding: 4px 12px 16px 22px; }
   /* Buttons under a closed row (list layout); same tint as the row above it. */
   /* Right-aligned, the way-in button last: Open Claude tab lines up in one column down the list. */
-  .quick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding: 0 12px 10px 22px; }
+  .quick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 4px 16px 14px 22px; }
   li.done > .quick { background: color-mix(in srgb, var(--busy) 9%, transparent); }
   .quick button.b.go { font-weight: 600; padding: 3px 14px; }
   li.waiting > .quick { background: color-mix(in srgb, var(--wait) 10%, transparent); }
@@ -666,9 +676,15 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     return !!(sel && !sel.isCollapsed && sel.toString() && $('app').contains(sel.anchorNode));
   };
 
+  // A button being pressed: redrawing between press and release replaces the
+  // button, so the browser fires no click and the person has to click again.
+  // Hold the redraw until the click is done (or 2 s, if the release was lost).
+  let pressedAt = 0;
+  const pressing = () => pressedAt > 0 && Date.now() - pressedAt < 2000;
+
   function render() {
-    // Text being selected (to copy): redraw once the selection is gone.
-    if (selecting()) {
+    // Text being selected (to copy), or a button being pressed: redraw once that is over.
+    if (selecting() || pressing()) {
       deferred = true;
       return;
     }
@@ -689,6 +705,19 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     }
   }
   document.addEventListener('selectionchange', () => { if (deferred && !selecting()) render(); });
+  const released = () => {
+    pressedAt = 0;
+    setTimeout(() => { if (deferred) render(); }, 0); // after the click handler has run
+  };
+  document.addEventListener('pointerdown', () => { pressedAt = Date.now(); }, true);
+  document.addEventListener('pointerup', released, true);
+  document.addEventListener('pointercancel', released, true);
+  window.addEventListener('blur', () => { if (pressedAt) released(); });
+
+  /** Replace an element's HTML only when it changed (fewer redraws under the pointer and the eye). */
+  function setHtml(el, html) {
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
 
   /** Fixed page text in the current language. */
   function chrome() {
@@ -725,8 +754,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const counts = { all: all.length };
     for (const s of all) counts[group(s)] = (counts[group(s)] || 0) + 1;
     if (gotData && filter !== 'all' && !counts[filter]) filter = 'all'; // the group emptied (not before the first data)
-    $('filters').innerHTML = all.length ? FILTERS().filter(([k]) => k === 'all' || counts[k]).map(([k, label]) =>
-      '<button class="chip ' + k + '" data-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + label + ' <span class="n">' + (counts[k] || 0) + '</span></button>').join('') : '';
+    setHtml($('filters'), all.length ? FILTERS().filter(([k]) => k === 'all' || counts[k]).map(([k, label]) =>
+      '<button class="chip ' + k + '" data-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + label + ' <span class="n">' + (counts[k] || 0) + '</span></button>').join('') : '');
     const list = filter === 'all' ? all : all.filter((s) => group(s) === filter);
     const lay = layout();
     $('app').className = lay;
@@ -736,9 +765,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
     const n = (st) => all.filter((s) => s.status === st).length;
     const tokDay = all.reduce((a, s) => a + (s.status !== 'dead' && s.tokensToday ? tokTotal(s.tokensToday) : 0), 0);
-    $('summary').innerHTML = list.length
+    setHtml($('summary'), list.length
       ? L().summary({ total: all.length, waiting: n('waiting'), busy: n('busy'), idle: n('idle'), dead: n('dead'), unknown: n('unknown'), tok: tokDay ? esc(num(tokDay)) : '' })
-      : '';
+      : '');
     $('clock').textContent = L().readAt(clock(data.now));
     $('empty').hidden = all.length > 0;
 
@@ -747,7 +776,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const ids = new Set(all.map((s) => s.sessionId));
     if (gotData)
       for (const set of [open, filesOpen, stepsOpen, histOpen, infoOpen]) for (const id of [...set]) if (!ids.has(id)) set.delete(id);
-    $('list').innerHTML = list.map((s) => {
+    setHtml($('list'), list.map((s) => {
       const id = esc(s.sessionId);
       if (lay === 'split') {
         const sel = s.sessionId === state.selected;
@@ -756,12 +785,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       const isOpen = open.has(s.sessionId);
       return '<li class="' + cls(s) + '" data-id="' + id + '">' + rowHtml(s, now, isOpen) +
         (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : s.status === 'dead' ? '' : quickHtml(s)) + '</li>';
-    }).join('');
+    }).join(''));
 
     const s = lay === 'split' ? list.find((x) => x.sessionId === state.selected) : null;
-    $('detail').innerHTML = s
+    setHtml($('detail'), s
       ? '<div class="detail ' + cls(s) + '" data-id="' + esc(s.sessionId) + '">' + detailHtml(s, now, true) + '</div>'
-      : lay === 'split' ? '<div class="nosel">' + L().nosel + '</div>' : '';
+      : lay === 'split' ? '<div class="nosel">' + L().nosel + '</div>' : '');
   }
 
   function toggleIn(set, id) {

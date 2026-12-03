@@ -18,14 +18,16 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
   let onMessage: ((e: { data: unknown }) => void) | undefined;
   const vars: Record<string, string> = {};
   const errors: unknown[] = [];
+  const docListeners: Record<string, Array<(e?: unknown) => void>> = {};
   const ctx = {
     acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage() {} }),
     document: {
-      getElementById: el, addEventListener() {}, activeElement: null, querySelectorAll: () => [],
+      getElementById: el, addEventListener: (t: string, f: any) => { (docListeners[t] ??= []).push(f); }, activeElement: null, querySelectorAll: () => [],
       documentElement: { attrs: vars, setAttribute(k: string, v: string) { vars['@' + k] = v; }, style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
     },
     window: { innerWidth: width, addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
     setInterval: () => 0,
+    setTimeout: (f: () => void) => { f(); return 0; },
     Date, Math, JSON, String, Set, Object, console,
   };
   try {
@@ -34,7 +36,9 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
   } catch (e) {
     errors.push(e);
   }
-  return { els, errors, html, vars };
+  const fire = (t: string) => (docListeners[t] ?? []).forEach((f) => f({ target: { closest: () => null } }));
+  const send = (next: unknown[]) => onMessage!({ data: { type: 'data', now: Date.now(), sessions: next } });
+  return { els, errors, html, vars, fire, send };
 }
 
 const sid = (n: number) => '00000000-0000-0000-0000-00000000000' + n;
@@ -290,4 +294,20 @@ test('11. themes: a picker with every theme, the data sets it, the page carries 
   assert.match(r.els.theme.innerHTML, /<option value="auto" selected>Theo Cursor<\/option>/);
   assert.match(r.els.theme.innerHTML, /<option value="dusk">Hoàng hôn \(tối\)<\/option>/);
   assert.equal(r.vars['@data-theme'], 'auto');
+});
+
+test('13. a button being pressed is not redrawn under the pointer (one click is enough); the redraw follows the release', () => {
+  const { els, errors, fire, send } = runBoard([base], {}, 600);
+  assert.deepEqual(errors, []);
+  assert.match(els.list.innerHTML, /a &lt;b&gt;&amp;/);
+  fire('pointerdown');
+  send([{ ...base, name: 'renamed' }]);
+  assert.match(els.list.innerHTML, /a &lt;b&gt;&amp;/, 'held while pressed');
+  assert.doesNotMatch(els.list.innerHTML, /renamed/);
+  fire('pointerup');
+  assert.match(els.list.innerHTML, /renamed/, 'drawn once released');
+  fire('pointerdown');
+  fire('pointercancel');
+  send([{ ...base, name: 'again' }]);
+  assert.match(els.list.innerHTML, /again/, 'a cancelled press does not keep holding');
 });
