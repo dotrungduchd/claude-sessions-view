@@ -41,7 +41,8 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
   const send = (next: unknown[]) => onMessage!({ data: { type: 'data', now: Date.now(), sessions: next } });
   const raw = (m: object) => onMessage!({ data: { type: 'data', now: Date.now(), sessions, ...m } });
   const click = (sel: string) => (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === sel ? {} : null) } }));
-  return { els, errors, html, vars, fire, send, raw, click, posted };
+  const change = (id: string, value: string, checked?: boolean) => (docListeners.change ?? []).forEach((f) => f({ target: { id, value, checked } }));
+  return { els, errors, html, vars, fire, send, raw, click, change, posted };
 }
 
 const sid = (n: number) => '00000000-0000-0000-0000-00000000000' + n;
@@ -274,22 +275,63 @@ test('15. button side: right by default, left on request (saved); the way in sit
   assert.match(r.html, /data-align="left"/);
 });
 
-test('16. notification and sound toggles: on by default, follow the data, a click flips one and tells the extension', () => {
+test('16. notify choices per event: all on by default, follow the data, a tick changes one and tells the extension', () => {
   const r = runBoard(all, {});
   assert.deepEqual(r.errors, []);
-  assert.equal(r.els.notif.textContent, '🔔');
-  assert.equal(r.els.sound.textContent, '🔊');
-  assert.equal(r.els.sound.attrs['aria-pressed'], 'true');
-  r.raw({ sound: false, notify: false });
-  assert.equal(r.els.sound.textContent, '🔇', 'the settings from the extension win');
-  assert.equal(r.els.notif.textContent, '🔕');
-  assert.match(r.els.sound.attrs.title, /tắt/);
-  r.click('#sound');
-  assert.equal(r.els.sound.textContent, '🔊');
-  assert.equal(r.els.notif.textContent, '🔕', 'one toggle does not move the other');
-  r.click('#notif');
-  assert.equal(r.els.notif.textContent, '🔔');
-  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'sound' || m.type === 'notify')), JSON.stringify([{ type: 'sound', on: true }, { type: 'notify', on: true }]));
+  for (const id of ['ev-done-popup', 'ev-done-sound', 'ev-waiting-popup', 'ev-waiting-sound']) assert.equal(r.els[id].checked, true, id);
+  assert.equal(r.els['evl-done'].textContent, 'Session xong việc');
+  assert.equal(r.els['evl-waiting'].textContent, 'Cần bạn xác nhận');
+  r.raw({ events: { done: { popup: false, sound: true }, waiting: { popup: true, sound: false } } });
+  assert.equal(r.els['ev-done-popup'].checked, false, 'the settings from the extension win');
+  assert.equal(r.els['ev-waiting-sound'].checked, false);
+  r.raw({ events: { done: { popup: 'x' } } });
+  assert.equal(r.els['ev-done-popup'].checked, false, 'a malformed map is ignored');
+  r.change('ev-waiting-sound', 'on', true);
+  assert.equal(r.els['ev-waiting-sound'].checked, true);
+  assert.equal(r.els['ev-done-popup'].checked, false, 'one tick does not move the others');
+  r.change('ev-bogus-popup', 'on', true);
+  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'event')), JSON.stringify([{ type: 'event', kind: 'waiting', ch: 'sound', on: true }]));
+  r.raw({ events: { done: { popup: true, sound: false }, waiting: { popup: true, sound: false } } });
+  assert.equal(r.els.vol.disabled, true, 'no sound chosen: the volume is off');
+});
+
+test('17. volume slider: 100% by default, follows the data, a release tells the extension; clock is just the time', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.match(r.html, /<input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05">/);
+  assert.equal(r.els.vol.value, '1');
+  assert.equal(r.els.volv.textContent, '100%');
+  assert.equal(r.els.vol.disabled, false);
+  r.raw({ volume: 0.35 });
+  assert.equal(r.els.vol.value, '0.35');
+  assert.equal(r.els.volv.textContent, '35%');
+  r.raw({ volume: 7 });
+  assert.equal(r.els.vol.value, '0.35', 'a value out of range is ignored');
+  r.change('vol', '1.6');
+  assert.equal(r.els.volv.textContent, '160%');
+  r.change('vol', '9');
+  r.change('theme', '0.25');
+  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'volume')), JSON.stringify([{ type: 'volume', volume: 1.6 }]));
+  assert.match(r.els.clock.textContent, /^\d{2}:\d{2}:\d{2}$/);
+  assert.match(r.els.clock.attrs.title, /^đọc lúc /);
+});
+
+test('18. every option sits in the gear panel: closed on load, the gear or a click outside closes it', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.els.opts.hidden, true);
+  assert.equal(r.els.optsbtn.attrs['aria-expanded'], 'false');
+  assert.match(r.els.optsbtn.attrs.title, /^Hiện tuỳ chọn/);
+  r.click('#optsbtn');
+  assert.equal(r.els.opts.hidden, false);
+  assert.equal(r.els.optsbtn.attrs['aria-expanded'], 'true');
+  assert.equal(r.els.optsbtn.textContent, '⚙️', 'just the gear, open or closed');
+  r.click('#elsewhere');
+  assert.equal(r.els.opts.hidden, true, 'a click outside closes it');
+  r.click('#optsbtn');
+  r.click('#optsbtn');
+  assert.equal(r.els.opts.hidden, true, 'the gear closes it again');
+  assert.equal(runBoard(all, { opts: true }).els.opts.hidden, true, 'never open on load');
 });
 
 test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {

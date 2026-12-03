@@ -77,11 +77,35 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .summary b { color: var(--work); font-weight: 600; }
   .summary .waitsum { color: var(--wait); font-weight: 600; }
   .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tools { position: relative; }
+  .opts { position: fixed; top: 48px; right: 8px; max-width: calc(100vw - 16px); box-sizing: border-box; z-index: 20; display: grid; grid-template-columns: 1fr; gap: 8px; min-width: 210px;
+          padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #1e1e1e); background-color: var(--vscode-editorWidget-background, var(--bg, #1e1e1e));
+          box-shadow: 0 8px 24px rgba(0,0,0,.4); white-space: nowrap; animation: pop .14s ease-out; }
+  .opts[hidden] { display: none; }
+  .opts > * { justify-self: stretch; }
+  .opts .seg { display: flex; }
+  .opts .seg button { flex: 1; }
+  .opts > select { width: 100%; }
+  .orow { display: flex; align-items: center; gap: 8px; }
+  .evgrid { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; align-items: center; }
+  .evh { font-size: 11px; color: var(--muted); text-align: center; }
+  .evh.evt { text-align: left; }
+  .evl { font-size: 12.5px; color: var(--fg); }
+  .evgrid input { justify-self: center; margin: 0; accent-color: var(--btn-bg); cursor: pointer; }
+  .osep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
+  .orow > .vol { margin-left: auto; }
+  .orow > #clock { margin-right: auto; }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
+  #optsbtn[aria-expanded="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
   .seg button { font: inherit; font-size: 12px; padding: 2px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
   .sel-theme { font: inherit; font-size: 12px; padding: 1px 4px; border-radius: 3px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
   .sel-theme:focus-visible { outline: 1px solid var(--focus); }
+  .vol { width: 90px; accent-color: var(--btn-bg); cursor: pointer; }
+  .vol:disabled { opacity: .4; cursor: default; }
+  .volv { min-width: 3.2em; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #clock { font-size: 10px; opacity: .6; font-variant-numeric: tabular-nums; }
   .seg button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 
   .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 12px; flex: none; }
@@ -304,7 +328,6 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     body { padding: 18px 16px 0; }
     .row { grid-template-columns: 4px minmax(0, 1fr) 110px; }
     .lane { display: none; }
-    .seg:not(#seg-align) { display: none; }   /* the button side still matters in a narrow list */
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
@@ -314,19 +337,27 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   <h1 id="h1"></h1>
   <span class="summary" id="summary"></span>
   <span class="tools">
-    <span class="seg" id="seg-layout" role="group">
-      <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
-    </span>
-    <span class="seg" id="seg-align" role="group">
-      <button id="al-left" data-align="left"></button><button id="al-right" data-align="right"></button>
-    </span>
-    <select id="theme" class="sel-theme"></select>
-    <span class="seg" id="seg-lang" role="group" aria-label="Language / Ngôn ngữ">
-      <button id="lang-vi" data-lang="vi">VI</button><button id="lang-en" data-lang="en">EN</button>
-    </span>
-    <button class="b small tog" id="notif" aria-pressed="true"></button><button class="b small tog" id="sound" aria-pressed="true"></button>
-    <span id="clock"></span>
-    <button class="b small" id="reload"></button>
+    <button class="b small" id="optsbtn" aria-expanded="false" aria-controls="opts" aria-haspopup="true"></button>
+    <div id="opts" class="opts" hidden>
+      <div class="evgrid" id="evgrid" role="group">
+        <span class="evh evt" id="evh-when"></span><span class="evh" id="evh-popup"></span><span class="evh" id="evh-sound"></span>
+        <span class="evl" id="evl-done"></span><input type="checkbox" id="ev-done-popup"><input type="checkbox" id="ev-done-sound">
+        <span class="evl" id="evl-waiting"></span><input type="checkbox" id="ev-waiting-popup"><input type="checkbox" id="ev-waiting-sound">
+      </div>
+      <span class="orow"><span class="evl" id="vol-l"></span><input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05"><span id="volv" class="volv"></span></span>
+      <hr class="osep">
+      <span class="seg" id="seg-layout" role="group">
+        <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
+      </span>
+      <span class="seg" id="seg-align" role="group">
+        <button id="al-left" data-align="left"></button><button id="al-right" data-align="right"></button>
+      </span>
+      <select id="theme" class="sel-theme"></select>
+      <span class="seg" id="seg-lang" role="group" aria-label="Language / Ngôn ngữ">
+        <button id="lang-vi" data-lang="vi">VI</button><button id="lang-en" data-lang="en">EN</button>
+      </span>
+      <span class="orow"><span id="clock"></span><button class="b small" id="reload"></button></span>
+    </div>
   </span>
 </header>
 <div id="filters" class="filters" role="group"></div>
@@ -345,8 +376,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const INITIAL_LANG = '${lang}';
   const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
   let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
-  let sound = true, notif = true; // the extension's claudeSessions.sound / .notify, sent with each data message
+  // How each event tells the person (claudeSessions.notifyEvents), sent with each data message.
+  const EVS = ['done', 'waiting'], CHS = ['popup', 'sound'];
+  let events = { done: { popup: true, sound: true }, waiting: { popup: true, sound: true } };
+  const okVol = (v) => typeof v === 'number' && v >= 0.1 && v <= 2;
+  let volume = 1; // claudeSessions.soundVolume: afplay's -v, 1 = the system sound as is
   const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460 }, vscode.getState() || {});
+  state.opts = false; // the options panel opens on demand, never on load
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
   const stepsOpen = new Set(state.steps);
@@ -365,8 +401,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const I18N = {
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', themeLabel: 'Giao diện',
-      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', alLeft: 'Nút trái', alRight: 'Nút phải',
-      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', soundOn: 'Âm thanh đang bật: kêu khi session xong hoặc chờ bạn duyệt. Bấm để tắt', soundOff: 'Âm thanh đang tắt. Bấm để bật', notifOn: 'Thông báo Cursor đang bật: hiện khi session xong hoặc chờ bạn duyệt. Bấm để tắt', notifOff: 'Thông báo Cursor đang tắt. Bấm để bật', filterLabel: 'Lọc theo trạng thái',
+      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', alLeft: 'Nút trái', alRight: 'Nút phải',
+      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
       ago: (x) => x + ' trước', million: ' tr', thousand: ' k', decimal: ',',
@@ -395,8 +431,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     },
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', themeLabel: 'Theme',
-      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', alLeft: 'Buttons left', alRight: 'Buttons right',
-      reload: 'Reload', reloadTitle: 'Read again now', soundOn: 'Sound on: plays when a session finishes or waits for you. Click to turn off', soundOff: 'Sound off. Click to turn on', notifOn: 'Cursor notifications on: shown when a session finishes or waits for you. Click to turn off', notifOff: 'Cursor notifications off. Click to turn on', filterLabel: 'Filter by state',
+      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', alLeft: 'Buttons left', alRight: 'Buttons right',
+      reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
       ago: (x) => x + ' ago', million: 'M', thousand: 'k', decimal: '.',
@@ -770,16 +806,31 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('seg-align').setAttribute('aria-label', T.align);
     $('al-left').textContent = T.alLeft;
     $('al-right').textContent = T.alRight;
+    $('opts').hidden = !state.opts;
+    placeOpts();
+    $('optsbtn').textContent = '⚙️';
+    $('optsbtn').setAttribute('aria-expanded', String(!!state.opts));
+    $('optsbtn').setAttribute('title', state.opts ? T.optsHide : T.optsShow);
+    $('optsbtn').setAttribute('aria-label', state.opts ? T.optsHide : T.optsShow);
     $('reload').textContent = T.reload;
     $('reload').setAttribute('title', T.reloadTitle);
-    $('notif').textContent = notif ? '🔔' : '🔕';
-    $('notif').setAttribute('aria-pressed', String(notif));
-    $('notif').setAttribute('title', notif ? T.notifOn : T.notifOff);
-    $('notif').setAttribute('aria-label', notif ? T.notifOn : T.notifOff);
-    $('sound').textContent = sound ? '🔊' : '🔇';
-    $('sound').setAttribute('aria-pressed', String(sound));
-    $('sound').setAttribute('title', sound ? T.soundOn : T.soundOff);
-    $('sound').setAttribute('aria-label', sound ? T.soundOn : T.soundOff);
+    $('evgrid').setAttribute('aria-label', T.evWhen);
+    $('evh-when').textContent = T.evWhen;
+    $('evh-popup').textContent = T.evPopup;
+    $('evh-sound').textContent = T.evSound;
+    $('evl-done').textContent = T.evDone;
+    $('evl-waiting').textContent = T.evWaiting;
+    $('vol-l').textContent = T.volLabel;
+    for (const ev of EVS) for (const ch of CHS) {
+      const box = $('ev-' + ev + '-' + ch);
+      box.checked = events[ev][ch];
+      box.setAttribute('aria-label', (ev === 'done' ? T.evDone : T.evWaiting) + ': ' + (ch === 'popup' ? T.evPopup : T.evSound));
+    }
+    const vol = $('vol');
+    vol.setAttribute('aria-label', T.volume);
+    vol.setAttribute('title', T.volume);
+    vol.disabled = !events.done.sound && !events.waiting.sound; // no sound chosen: nothing to set
+    if (document.activeElement !== vol) { vol.value = String(volume); $('volv').textContent = Math.round(volume * 100) + '%'; } // not while it is being dragged
     $('filters').setAttribute('aria-label', T.filterLabel);
     $('empty').textContent = T.empty;
     $('splitter').setAttribute('aria-label', T.splitter);
@@ -792,6 +843,17 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('lang-vi').setAttribute('aria-pressed', String(lang === 'vi'));
     $('lang-en').setAttribute('aria-pressed', String(lang === 'en'));
   }
+
+  /** The panel hangs under the gear, kept inside the window whatever the width. */
+  function placeOpts() {
+    const p = $('opts'), b = $('optsbtn');
+    if (!state.opts || !p.style || !b.getBoundingClientRect) return;
+    const r = b.getBoundingClientRect();
+    if (typeof r.bottom !== 'number') return;
+    p.style.top = Math.round(r.bottom + 6) + 'px';
+    p.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+  }
+  window.addEventListener('resize', () => placeOpts());
 
   function draw() {
     chrome();
@@ -823,7 +885,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     setHtml($('summary'), list.length
       ? L().summary({ total: all.length, waiting: n('waiting'), busy: n('busy'), idle: n('idle'), dead: n('dead'), unknown: n('unknown'), tok: tokDay ? esc(num(tokDay)) : '' })
       : '');
-    $('clock').textContent = L().readAt(clock(data.now));
+    $('clock').textContent = clock(data.now); // small and faint; the words go in the tooltip
+    $('clock').setAttribute('title', L().readAt(clock(data.now)));
     $('empty').hidden = all.length > 0;
 
     if (lay === 'split' && list.length && !list.some((s) => s.sessionId === state.selected)) state.selected = list[0].sessionId;
@@ -855,18 +918,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   }
 
   document.addEventListener('click', (e) => {
-    if (e.target.closest('#notif')) {
-      notif = !notif;
-      vscode.postMessage({ type: 'notify', on: notif });
+    if (e.target.closest('#optsbtn')) {
+      state.opts = !state.opts;
       render();
       return;
     }
-    if (e.target.closest('#sound')) {
-      sound = !sound;
-      vscode.postMessage({ type: 'sound', on: sound }); // kept in the settings, every window follows
-      render();
-      return;
-    }
+    if (state.opts && !e.target.closest('#opts')) { state.opts = false; render(); } // a click outside closes the panel
     const lg = e.target.closest('[data-lang]');
     if (lg) {
       lang = lg.dataset.lang;
@@ -925,6 +982,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   // Two columns: up / down move the selection.
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.opts) { state.opts = false; render(); $('optsbtn').focus && $('optsbtn').focus(); return; }
     if (layout() !== 'split' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
     const row = e.target.closest && e.target.closest('.row');
     if (!row) return;
@@ -972,6 +1030,24 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   window.addEventListener('resize', () => render());
 
   $('reload').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
+  document.addEventListener('change', (e) => {
+    const evm = e.target && /^ev-(done|waiting)-(popup|sound)$/.exec(e.target.id || '');
+    if (evm) {
+      events[evm[1]][evm[2]] = !!e.target.checked;
+      vscode.postMessage({ type: 'event', kind: evm[1], ch: evm[2], on: !!e.target.checked }); // kept in the settings, every window follows
+      render();
+      return;
+    }
+    if (!e.target || e.target.id !== 'vol') return;
+    const v = Number(e.target.value);
+    if (!okVol(v)) return;
+    volume = v;
+    vscode.postMessage({ type: 'volume', volume }); // on release: kept in the settings; the extension plays a sample
+    render();
+  });
+  document.addEventListener('input', (e) => { // while dragging: the number follows the thumb
+    if (e.target && e.target.id === 'vol') $('volv').textContent = Math.round(Number(e.target.value) * 100) + '%';
+  });
   $('theme').addEventListener('change', (e) => {
     const v = e.target.value;
     if (!THEMES.includes(v)) return;
@@ -986,8 +1062,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       data = m; receivedAt = Date.now(); gotData = true;
       if (m.lang === 'vi' || m.lang === 'en') lang = m.lang;
       if (THEMES.includes(m.theme)) theme = m.theme;
-      if (typeof m.sound === 'boolean') sound = m.sound;
-      if (typeof m.notify === 'boolean') notif = m.notify;
+      if (m.events && EVS.every((ev) => m.events[ev] && CHS.every((ch) => typeof m.events[ev][ch] === 'boolean'))) events = m.events;
+      if (okVol(m.volume)) volume = m.volume;
       $('err').hidden = true;
       render();
     } else if (m.type === 'error') {

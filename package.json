@@ -45,12 +45,31 @@
         "claudeSessions.notify": {
           "type": "boolean",
           "default": true,
-          "description": "Show a Cursor notification when a session finishes its work or may be waiting for your approval (the bell on the board). The sound is a separate setting."
+          "description": "Older switch for Cursor notifications; used only until claudeSessions.notifyEvents is set."
         },
         "claudeSessions.sound": {
           "type": "boolean",
           "default": true,
-          "description": "Play a sound with each notification (finished: Glass, waiting for you: Ping; macOS). Toggled by the speaker on the board; plays even with notifications off."
+          "description": "Older switch for the notification sound; used only until claudeSessions.notifyEvents is set."
+        },
+        "claudeSessions.notifyEvents": {
+          "type": "object",
+          "default": { "done.popup": true, "done.sound": true, "waiting.popup": true, "waiting.sound": true },
+          "properties": {
+            "done.popup": { "type": "boolean", "description": "A session finished: Cursor notification." },
+            "done.sound": { "type": "boolean", "description": "A session finished: read aloud (macOS say)." },
+            "waiting.popup": { "type": "boolean", "description": "A session needs your confirmation: Cursor notification." },
+            "waiting.sound": { "type": "boolean", "description": "A session needs your confirmation: read aloud (macOS say)." }
+          },
+          "additionalProperties": false,
+          "description": "How each event tells you, chosen on the board (gear). Replaces claudeSessions.notify / .sound once set."
+        },
+        "claudeSessions.soundVolume": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0.1,
+          "maximum": 2,
+          "description": "Volume of the spoken notification (afplay -v): 1 = as spoken, 0.1 quiet, 2 loud. Chosen on the board (gear)."
         },
         "claudeSessions.notifyMuted": {
           "type": "array",

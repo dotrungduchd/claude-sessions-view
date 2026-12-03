@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { applyEntry, markConflicts, SessionView, TranscriptInfo, TranscriptReader, dayKey, startOfDay, CONFLICT_MS } from '../src/sessions';
-import { claimOnce, diffEvents, MIN_BUSY_MS, snap } from '../src/notify';
+import { claimOnce, diffEvents, MIN_BUSY_MS, snap, speechText } from '../src/notify';
 
 const ts = (ms: number) => new Date(ms).toISOString();
 const tu = (id: string, name: string, input: object, at: number) => ({ type: 'assistant', timestamp: ts(at), message: { content: [{ type: 'tool_use', id, name, input }] } });
@@ -105,4 +105,9 @@ test('7. notifications around a permission prompt: one turn from busy through wa
   // waiting -> waiting with a new prompt (the busy step in between was missed): notify again
   assert.deepEqual(diffEvents(new Map([['s', s2]]), [v('waiting', now - 5e3, now - 5e3)], now).map((e) => e.kind), ['waiting']);
   assert.deepEqual(diffEvents(new Map([['s', s2]]), [v('waiting', now - 200e3, now - 200e3)], now), [], 'same prompt: once');
+});
+
+test('8. speech text: two or three English words per event', () => {
+  assert.equal(speechText('done'), 'Work done.');
+  assert.equal(speechText('waiting'), 'Work needs you.');
 });

@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { collect, SessionView, TranscriptReader } from './sessions';
 import { boardHtml } from './webview';
-import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap } from './notify';
+import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
 
 const VIEW_TYPE = 'claudeSessions.board';
 const CLAUDE_OPEN_SESSION = 'claude-vscode.editor.open';
@@ -245,8 +245,8 @@ class Board {
       now: Date.now(),
       lang: lang(),
       theme: theme(),
-      sound: soundOn(),
-      notify: toggle('notify'),
+      events: eventChoices(),
+      volume: soundVolume(),
       sessions: views.map((s) => ({
         ...s,
         history: this.visible.has(s.sessionId) ? s.history : [],
@@ -264,9 +264,14 @@ class Board {
       await vscode.workspace.getConfiguration('claudeSessions').update('theme', m.theme, vscode.ConfigurationTarget.Global);
       return;
     }
-    if ((m?.type === 'notify' || m?.type === 'sound') && typeof m.on === 'boolean') {
-      await setToggle(m.type, m.on);
+    if (m?.type === 'event' && EV_KINDS.includes(m.kind) && CHANS.includes(m.ch) && typeof m.on === 'boolean') {
+      await setChan(m.kind, m.ch, m.on);
       return this.post(this.last); // redraw with the value in force (also when only kept in memory)
+    }
+    if (m?.type === 'volume' && typeof m.volume === 'number' && m.volume > 0 && m.volume <= 2) {
+      await setVolume(m.volume);
+      playSound('done'); // a spoken sample at the new level, in this window only
+      return this.post(this.last);
     }
     if (m?.type === 'lang' && (m.lang === 'vi' || m.lang === 'en')) {
       await vscode.workspace.getConfiguration('claudeSessions').update('language', m.lang, vscode.ConfigurationTarget.Global);
@@ -418,41 +423,89 @@ function startIn(subs: vscode.Disposable[], carried?: Carry): App {
   };
 }
 
-/**
- * Toggles the board writes. The code reloads itself on install, but a setting new in package.json
- * is only registered at the next window reload; until then a write fails ("not a registered
- * configuration"), so the value is kept here for this window instead.
- */
-const pendingToggles = new Map<string, boolean>();
+type EvKind = 'done' | 'waiting';
+type Chan = 'popup' | 'sound';
+const EV_KINDS: EvKind[] = ['done', 'waiting'];
+const CHANS: Chan[] = ['popup', 'sound'];
 
-function toggle(key: 'sound' | 'notify'): boolean {
-  if (pendingToggles.has(key)) return pendingToggles.get(key)!;
-  return vscode.workspace.getConfiguration('claudeSessions').get<boolean>(key, true);
+/**
+ * What tells the person about each event: claudeSessions.notifyEvents, keys "done.popup", "done.sound",
+ * "waiting.popup", "waiting.sound". Until it is set, the older claudeSessions.notify / .sound switches decide.
+ * The code reloads itself on install, but a setting new in package.json is only registered at the next
+ * window reload; until then a write fails ("not a registered configuration"), so the map is kept here.
+ */
+let pendingEvents: Record<string, boolean> | undefined;
+
+function chanOn(kind: EvKind, ch: Chan): boolean {
+  const cfg = vscode.workspace.getConfiguration('claudeSessions');
+  const m = pendingEvents ?? cfg.inspect<Record<string, boolean>>('notifyEvents')?.globalValue;
+  const v = m?.[`${kind}.${ch}`];
+  if (typeof v === 'boolean') return v;
+  return cfg.get<boolean>(ch === 'popup' ? 'notify' : 'sound', true);
 }
 
-async function setToggle(key: 'sound' | 'notify', on: boolean): Promise<void> {
+function eventChoices(): Record<EvKind, Record<Chan, boolean>> {
+  return { done: { popup: chanOn('done', 'popup'), sound: chanOn('done', 'sound') }, waiting: { popup: chanOn('waiting', 'popup'), sound: chanOn('waiting', 'sound') } };
+}
+
+async function setChan(kind: EvKind, ch: Chan, on: boolean): Promise<void> {
+  const all: Record<string, boolean> = {};
+  for (const k of EV_KINDS) for (const c of CHANS) all[`${k}.${c}`] = chanOn(k, c);
+  all[`${kind}.${ch}`] = on;
   try {
-    await vscode.workspace.getConfiguration('claudeSessions').update(key, on, vscode.ConfigurationTarget.Global);
-    pendingToggles.delete(key);
+    await vscode.workspace.getConfiguration('claudeSessions').update('notifyEvents', all, vscode.ConfigurationTarget.Global);
+    pendingEvents = undefined;
   } catch {
-    pendingToggles.set(key, on);
+    pendingEvents = all;
   }
 }
 
-function soundOn(): boolean {
-  return toggle('sound');
+let pendingVolume: number | undefined; // same reason as pendingEvents
+
+/** afplay's -v: 1 plays the system sound as is; the board offers 0.1 to 2. */
+function soundVolume(): number {
+  const v = pendingVolume ?? vscode.workspace.getConfiguration('claudeSessions').get<number>('soundVolume', 1);
+  return typeof v === 'number' && v > 0 ? Math.min(v, 2) : 1;
 }
 
-/** A short system sound with a notification: finished and waiting sound different. macOS only; elsewhere silent. */
-function playSound(kind: NotifyEvent['kind']): void {
-  if (!soundOn() || process.platform !== 'darwin') return;
-  const file = `/System/Library/Sounds/${kind === 'waiting' ? 'Ping' : 'Glass'}.aiff`;
-  execFile('/usr/bin/afplay', [file], () => {}); // errors (no audio device) are not worth a message
+async function setVolume(v: number): Promise<void> {
+  try {
+    await vscode.workspace.getConfiguration('claudeSessions').update('soundVolume', v, vscode.ConfigurationTarget.Global);
+    pendingVolume = undefined;
+  } catch {
+    pendingVolume = v;
+  }
 }
 
-function notifyEnabled(s: SessionView): boolean {
+/**
+ * Reads the notification aloud (macOS `say`, the system voice). Spoken into a temp file and played with afplay so the volume slider applies. One at a
+ * time: events that arrive together are read one after the other. If `say` fails, the old chime plays instead.
+ */
+let speechQueue: Promise<void> = Promise.resolve();
+function run(cmd: string, args: string[]): Promise<boolean> {
+  return new Promise((res) => execFile(cmd, args, { timeout: 30_000 }, (err) => res(!err)));
+}
+
+function speak(text: string, kind: NotifyEvent['kind']): void {
+  speechQueue = speechQueue.then(async () => {
+    const vol = String(soundVolume());
+    const file = path.join(os.tmpdir(), `claude-sessions-say-${process.pid}-${Date.now()}.aiff`);
+    const ok = (await run('/usr/bin/say', ['-o', file, text])) && (await run('/usr/bin/afplay', ['-v', vol, file]));
+    fs.rm(file, { force: true }, () => {});
+    if (!ok) await run('/usr/bin/afplay', ['-v', vol, `/System/Library/Sounds/${kind === 'waiting' ? 'Ping' : 'Glass'}.aiff`]); // errors (no audio device) are not worth a message
+  });
+}
+
+function playSound(kind: NotifyEvent['kind'], s?: SessionView): void {
+  if (process.platform !== 'darwin') return;
+  if (!s) return speak(speechText('done'), kind); // the volume sample
+  if (!chanOn(kind, 'sound')) return;
+  speak(speechText(kind), kind);
+}
+
+function notifyEnabled(s: SessionView, kind: EvKind): boolean {
   const cfg = vscode.workspace.getConfiguration('claudeSessions');
-  if (!toggle('notify') && !soundOn()) return false; // both off: nothing to do
+  if (!chanOn(kind, 'popup') && !chanOn(kind, 'sound')) return false; // nothing chosen for this event
   const muted = cfg.get<string[]>('notifyMuted', []);
   return !muted.includes(s.sessionId) && !muted.includes(s.name);
 }
@@ -473,12 +526,12 @@ function stillTrue(ev: NotifyEvent, collector: Collector): boolean {
 
 function notify(ev: NotifyEvent, collector: Collector): void {
   const s = ev.session;
-  if (!notifyEnabled(s)) return;
+  if (!notifyEnabled(s, ev.kind)) return;
   const here = canOpenTab(s);
   const fire = () => {
     if (!stillTrue(ev, collector) || !claimOnce(ev.key)) return;
-    playSound(ev.kind); // after the claim: one window plays it, not every open window
-    if (!toggle('notify')) return; // sound only
+    playSound(ev.kind, s); // after the claim: one window speaks, not every open window
+    if (!chanOn(ev.kind, 'popup')) return; // sound only
     const open = here ? T().openTab : T().openBoard;
     const mute = T().mute;
     const text =

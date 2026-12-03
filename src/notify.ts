@@ -92,3 +92,8 @@ export function pruneClaims(now = Date.now(), dir = CLAIM_DIR): void {
     // nothing to prune
   }
 }
+
+/** What is read aloud for an event: two or three English words, the same whatever the board language. */
+export function speechText(kind: NotifyEvent['kind']): string {
+  return kind === 'waiting' ? 'Work needs you.' : 'Work done.';
+}
