@@ -4,7 +4,7 @@
   "description": "Every Claude Code session on this machine and what it is doing, in an editor tab.",
   "version": "0.1.0",
   "publisher": "local",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "engines": {
     "vscode": "^1.85.0"
