@@ -39,7 +39,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     --dead: var(--vscode-errorForeground);
     --wait: var(--vscode-editorWarning-foreground, #cca700);
     /* every state its own colour: working orange, just finished green, background work violet, idle grey, waiting yellow, ended red */
-    --work: var(--vscode-charts-orange, #d18616);
+    /* not --vscode-charts-orange: it defaults to minimap.findMatchHighlight, which themes make see-through
+       (GitLab Midnight: #ad95e929), so the working state came out faint */
+    --work: #f0883e;
     --donec: var(--busy);
     --bgw: var(--tool);
     --you: var(--vscode-textLink-foreground, #3794ff);
@@ -48,6 +50,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
     --left: 460px;
   }
+  :root[data-theme="auto"] body.vscode-light { --work: #d9580b; }
   :root[data-theme="fog"] { color-scheme: light; --bg: #eef2f5; --fg: #1d2733; --muted: #5f6d7c; --line: #cfd8e0; --hover: #e2e9ef; --sel: #d6e0e9; --focus: #2f6fb0; --btn-bg: #2f6fb0; --btn-fg: #ffffff; --btn2-bg: #dde5ec; --btn2-fg: #1d2733; --link: #2f6fb0; --code-bg: #e2e8ee; --busy: #2e8b57; --wait: #9a7b00; --dead: #c0392b; --you: #2f6fb0; --claude: #2e8b57; --tool: #7a4fbf; --idle: #5f6d7c; --btn-border: transparent; --work: #e0620d; }
   :root[data-theme="daylight"] { color-scheme: light; --bg: #ffffff; --fg: #111827; --muted: #6b7280; --line: #e5e7eb; --hover: #f3f4f6; --sel: #e8eefc; --focus: #2563eb; --btn-bg: #2563eb; --btn-fg: #ffffff; --btn2-bg: #eef0f3; --btn2-fg: #111827; --link: #2563eb; --code-bg: #f3f4f6; --busy: #15803d; --wait: #a16207; --dead: #b91c1c; --you: #2563eb; --claude: #15803d; --tool: #7c3aed; --idle: #6b7280; --btn-border: transparent; --work: #ea580c; }
   :root[data-theme="midnight"] { color-scheme: dark; --bg: #0e1624; --fg: #d7e0ee; --muted: #8393ab; --line: #22324a; --hover: #16223a; --sel: #1c2c47; --focus: #4ea1ff; --btn-bg: #2d6fd6; --btn-fg: #ffffff; --btn2-bg: #1f2d45; --btn2-fg: #d7e0ee; --link: #6cb2ff; --code-bg: #15213a; --busy: #4cc38a; --wait: #f0b44c; --dead: #ff7a7a; --you: #6cb2ff; --claude: #4cc38a; --tool: #c792ea; --idle: #8393ab; --btn-border: transparent; --work: #ff9f5a; }
