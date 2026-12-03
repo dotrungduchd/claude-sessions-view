@@ -153,6 +153,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Buttons under a closed row (list layout); same tint as the row above it. */
   .quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 22px; }
   li.done > .quick { background: color-mix(in srgb, var(--busy) 9%, transparent); }
+  .quick button.b.go { font-weight: 600; padding: 3px 14px; }
   li.waiting > .quick { background: color-mix(in srgb, var(--wait) 10%, transparent); }
   .dhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
   .dhead h2 { font-size: 17px; font-weight: 600; margin: 0; }
@@ -592,8 +593,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
    */
   function quickHtml(s) {
     const b = (isDone(s) ? '<button class="b small seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
-      // Filled only where the person must go (an approval waits); elsewhere a quiet button.
-      (s.canOpenTab ? '<button class="b small' + (s.status === 'waiting' ? ' primary' : '') + '" data-act="openSession">' + L().openTab + '</button>'
+      // The way into the session: always the filled, full-size button of the row.
+      (s.canOpenTab ? '<button class="b primary go" data-act="openSession">' + L().openTab + '</button>'
         : s.here ? '' : '<button class="b small" data-act="openFolder">' + L().openFolder + '</button>');
     return b ? '<div class="quick">' + b + '</div>' : '';
   }

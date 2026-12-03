@@ -221,9 +221,8 @@ test('12. list layout: closed rows carry quick buttons (mark seen, open tab); op
   const { els, errors } = runBoard(sessions, { ...st, layout: 'split' }, 600);
   assert.deepEqual(errors, []);
   const list: string = els.list.innerHTML;
-  assert.match(quick(list, sid(1)), /data-act="markSeen">Đánh dấu đã xem<\/button><button class="b small" data-act="openSession"/);
-  const waiting = runBoard([{ ...base, status: 'waiting', waitingFor: 'permission prompt' }], {}, 600).els.list.innerHTML as string;
-  assert.match(waiting, /class="b small primary" data-act="openSession"/, 'filled where an approval waits');
+  assert.match(quick(list, sid(1)), /data-act="markSeen">Đánh dấu đã xem<\/button><button class="b primary go" data-act="openSession"/);
+  assert.match(quick(list, sid(2)), /class="b primary go" data-act="openSession"/, 'filled on every row, not only where an approval waits');
   assert.match(quick(list, sid(2)), /data-act="openSession"/);
   assert.doesNotMatch(quick(list, sid(2)), /markSeen/, 'mark seen only on a finished session');
   assert.match(quick(list, sid(3)), /data-act="openFolder"/, 'no Claude tab here: open its folder window');
