@@ -212,7 +212,7 @@ test('8. needs-you first: waiting, then just finished (not yet seen), then busy;
   assert.ok(split.indexOf('data-chat=') < split.indexOf('data-act="openSession"'), 'buttons below the chat');
 });
 
-test('12. list layout: closed rows carry quick buttons (mark seen, open tab); open rows, two columns and ended sessions do not', () => {
+test('12. list layout: closed rows carry quick buttons (chat history, mark seen, open tab); the row itself opens nothing; open rows and two columns differ', () => {
   const t = Date.now();
   const sessions = [
     { ...base, sessionId: sid(1), name: 'just-done', status: 'idle', statusSince: t - 60e3, conflicts: [] },
@@ -234,7 +234,10 @@ test('12. list layout: closed rows carry quick buttons (mark seen, open tab); op
   assert.match(quick(list, sid(2)), /data-act="openSession"/);
   assert.doesNotMatch(quick(list, sid(2)), /markSeen/, 'mark seen only on a finished session');
   assert.match(quick(list, sid(3)), /data-act="openFolder"/, 'no Claude tab here: open its folder window');
-  assert.equal(quick(list, sid(4)), '', 'nothing for an ended session');
+  assert.equal(quick(list, sid(4)), '<button class="b small chatbtn" data-act="toggleChat" aria-expanded="false">Lịch sử chat</button>', 'an ended session: only its chat');
+  for (const i of [1, 2, 3]) assert.match(quick(list, sid(i)), /^<button class="b small chatbtn" data-act="toggleChat" aria-expanded="false">Lịch sử chat<\/button>/, 'chat history first on every row');
+  assert.doesNotMatch(list, /data-act="row"/, 'list layout: a click on the row opens nothing');
+  assert.match(list, /<div class="row">/);
   const jobs = runBoard([{ ...base, sessionId: sid(6), name: 'job-c0', status: 'busy', canOpenTab: false, here: true, job: true, lastPrompt: '', conflicts: [] }], st, 600).els.list.innerHTML as string;
   assert.match(quick(jobs, sid(6)), /data-act="openTranscript"/, 'a claude -p job here: open its transcript');
   assert.match(jobs, /class="jobtag"[^>]*>job</);
@@ -242,8 +245,12 @@ test('12. list layout: closed rows carry quick buttons (mark seen, open tab); op
   const opened = runBoard(sessions, { ...st, open: [sid(1)] }).els.list.innerHTML as string;
   assert.equal(quick(opened, sid(1)), '', 'an open row has the full buttons under its chat instead');
   assert.equal((opened.match(/data-act="markSeen"/g) ?? []).length, 1);
+  assert.match(opened, /<div class="actions"><button class="b chatbtn" data-act="toggleChat" aria-expanded="true">Ẩn lịch sử chat<\/button>/, 'an open chat closes from its own button');
   const split = runBoard(sessions, { ...st, layout: 'split' }, 1400).els.list.innerHTML as string;
   assert.doesNotMatch(split, /class="quick"/, 'two columns: the buttons are in the right column');
+  assert.match(split, /<button class="row" data-act="row"/, 'two columns: a click on the row still selects it');
+  const right = runBoard(sessions, { ...st, layout: 'split', selected: sid(2) }, 1400).els.detail.innerHTML as string;
+  assert.doesNotMatch(right, /toggleChat/, 'the right column is the chat: no button for it');
 });
 
 test('9. first data: sessions already idle count as seen', () => {
