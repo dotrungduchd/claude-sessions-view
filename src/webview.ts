@@ -151,7 +151,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   .more { padding: 4px 12px 16px 22px; }
   /* Buttons under a closed row (list layout); same tint as the row above it. */
-  .quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 22px; }
+  /* Right-aligned, the way-in button last: Open Claude tab lines up in one column down the list. */
+  .quick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding: 0 12px 10px 22px; }
   li.done > .quick { background: color-mix(in srgb, var(--busy) 9%, transparent); }
   .quick button.b.go { font-weight: 600; padding: 3px 14px; }
   li.waiting > .quick { background: color-mix(in srgb, var(--wait) 10%, transparent); }
