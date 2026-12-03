@@ -25,7 +25,7 @@ function lang(): Lang {
   return vscode.env.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
 }
 
-const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast'];
+const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
 function theme(): string {
   const v = vscode.workspace.getConfiguration('claudeSessions').get<string>('theme', 'auto');
   return THEMES.includes(v) ? v : 'auto';

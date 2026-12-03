@@ -79,6 +79,10 @@
             "midnight",
             "forest",
             "dusk",
+            "graphite",
+            "ocean",
+            "ember",
+            "plum",
             "contrast"
           ],
           "enumDescriptions": [
@@ -88,6 +92,10 @@
             "Midnight (dark)",
             "Forest (dark)",
             "Dusk (dark)",
+            "Graphite (dark)",
+            "Ocean (dark)",
+            "Ember (dark)",
+            "Plum (dark)",
             "High contrast"
           ],
           "default": "auto",

@@ -49,6 +49,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   :root[data-theme="midnight"] { color-scheme: dark; --bg: #0e1624; --fg: #d7e0ee; --muted: #8393ab; --line: #22324a; --hover: #16223a; --sel: #1c2c47; --focus: #4ea1ff; --btn-bg: #2d6fd6; --btn-fg: #ffffff; --btn2-bg: #1f2d45; --btn2-fg: #d7e0ee; --link: #6cb2ff; --code-bg: #15213a; --busy: #4cc38a; --wait: #f0b44c; --dead: #ff7a7a; --you: #6cb2ff; --claude: #4cc38a; --tool: #c792ea; --idle: #8393ab; --btn-border: transparent; }
   :root[data-theme="forest"] { color-scheme: dark; --bg: #141c18; --fg: #d9e3d6; --muted: #8a9c8c; --line: #26342c; --hover: #1b2620; --sel: #22312a; --focus: #9ccf5a; --btn-bg: #5d8f2f; --btn-fg: #ffffff; --btn2-bg: #24332b; --btn2-fg: #d9e3d6; --link: #a7d36b; --code-bg: #1c2822; --busy: #9ccf5a; --wait: #e6c35c; --dead: #f08a6c; --you: #7fc8d6; --claude: #9ccf5a; --tool: #d6a8e0; --idle: #8a9c8c; --btn-border: transparent; }
   :root[data-theme="dusk"] { color-scheme: dark; --bg: #1c1622; --fg: #ece2ef; --muted: #a294ab; --line: #34283e; --hover: #251d2d; --sel: #2e2338; --focus: #ff8c69; --btn-bg: #d9634a; --btn-fg: #ffffff; --btn2-bg: #2e2338; --btn2-fg: #ece2ef; --link: #ffa48a; --code-bg: #261d2f; --busy: #7fd1a4; --wait: #ffcb6b; --dead: #ff6b81; --you: #ff9e7a; --claude: #7fd1a4; --tool: #c3a6ff; --idle: #a294ab; --btn-border: transparent; }
+  :root[data-theme="graphite"] { color-scheme: dark; --bg: #1b1d21; --fg: #e3e5e8; --muted: #9196a0; --line: #2f3238; --hover: #24272c; --sel: #2c3036; --focus: #8ab4f8; --btn-bg: #3b6fd4; --btn-fg: #ffffff; --btn2-bg: #2a2d33; --btn2-fg: #e3e5e8; --link: #8ab4f8; --code-bg: #23262b; --busy: #5fd08f; --wait: #f2c14e; --dead: #f47174; --you: #8ab4f8; --claude: #5fd08f; --tool: #d4a5f5; --idle: #9196a0; --btn-border: transparent; }
+  :root[data-theme="ocean"] { color-scheme: dark; --bg: #0b1d24; --fg: #d5ecef; --muted: #7fa3ab; --line: #183943; --hover: #11303a; --sel: #164150; --focus: #2fd3c4; --btn-bg: #0f7f78; --btn-fg: #ffffff; --btn2-bg: #143440; --btn2-fg: #d5ecef; --link: #5fe0d3; --code-bg: #102a33; --busy: #6ee7a8; --wait: #ffc857; --dead: #ff7b8a; --you: #5fe0d3; --claude: #9ad1ff; --tool: #c6a4ff; --idle: #7fa3ab; --btn-border: transparent; }
+  :root[data-theme="ember"] { color-scheme: dark; --bg: #1a1512; --fg: #f0e6dc; --muted: #a8998b; --line: #33291f; --hover: #241c17; --sel: #2f241c; --focus: #ffa94d; --btn-bg: #b5601a; --btn-fg: #ffffff; --btn2-bg: #2d231b; --btn2-fg: #f0e6dc; --link: #ffb871; --code-bg: #241c16; --busy: #9ccc65; --wait: #ffd54f; --dead: #ff7043; --you: #ffb871; --claude: #9ccc65; --tool: #e1a3ff; --idle: #a8998b; --btn-border: transparent; }
+  :root[data-theme="plum"] { color-scheme: dark; --bg: #17121f; --fg: #e9e1f5; --muted: #9d90b3; --line: #2e2440; --hover: #201a2c; --sel: #2a2140; --focus: #b388ff; --btn-bg: #6f42e8; --btn-fg: #ffffff; --btn2-bg: #271f38; --btn2-fg: #e9e1f5; --link: #c4a7ff; --code-bg: #211a2e; --busy: #69f0ae; --wait: #ffd740; --dead: #ff6e8a; --you: #c4a7ff; --claude: #69f0ae; --tool: #80d8ff; --idle: #9d90b3; --btn-border: transparent; }
   :root[data-theme="contrast"] { color-scheme: dark; --bg: #000000; --fg: #ffffff; --muted: #c8c8c8; --line: #6b6b6b; --hover: #1f1f1f; --sel: #2a2a2a; --focus: #ffd60a; --btn-bg: #ffd60a; --btn-fg: #000000; --btn2-bg: #2a2a2a; --btn2-fg: #ffffff; --link: #7cc7ff; --code-bg: #161616; --busy: #3ddc84; --wait: #ffd60a; --dead: #ff5c5c; --you: #7cc7ff; --claude: #3ddc84; --tool: #e0a3ff; --idle: #c8c8c8; --btn-border: transparent; }
   :root[data-theme="contrast"] .row, :root[data-theme="contrast"] .msg { outline: 1px solid var(--line); }
   * { box-sizing: border-box; }
@@ -290,7 +294,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
   const INITIAL_LANG = '${lang}';
-  const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast'];
+  const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
   let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
   const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', selected: null, leftW: 460 }, vscode.getState() || {});
   const open = new Set(state.open);
@@ -311,7 +315,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const I18N = {
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', themeLabel: 'Giao diện',
-      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
+      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
@@ -341,7 +345,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     },
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', themeLabel: 'Theme',
-      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
+      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
       reload: 'Reload', reloadTitle: 'Read again now', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),

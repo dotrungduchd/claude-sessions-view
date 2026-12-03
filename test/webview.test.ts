@@ -285,7 +285,7 @@ function runBoardLang(sessions: unknown[], st: object, lang: string) {
 test('11. themes: a picker with every theme, the data sets it, the page carries data-theme', () => {
   const html = boardHtml('x', 'vi', 'forest');
   assert.match(html, /<html lang="vi" data-theme="forest">/);
-  for (const t of ['fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast']) assert.match(html, new RegExp(`:root\\[data-theme="${t}"\\] \\{ color-scheme: (light|dark);`));
+  for (const t of ['fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast']) assert.match(html, new RegExp(`:root\\[data-theme="${t}"\\] \\{ color-scheme: (light|dark);`));
   assert.equal(boardHtml('x', 'vi', 'x" onload="y').includes('onload'), false, 'theme name sanitised');
   const r = runBoard([base], {});
   assert.match(r.els.theme.innerHTML, /<option value="auto" selected>Theo Cursor<\/option>/);
