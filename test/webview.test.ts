@@ -231,6 +231,10 @@ test('12. list layout: closed rows carry quick buttons (mark seen, open tab); op
   assert.doesNotMatch(quick(list, sid(2)), /markSeen/, 'mark seen only on a finished session');
   assert.match(quick(list, sid(3)), /data-act="openFolder"/, 'no Claude tab here: open its folder window');
   assert.equal(quick(list, sid(4)), '', 'nothing for an ended session');
+  const jobs = runBoard([{ ...base, sessionId: sid(6), name: 'job-c0', status: 'busy', canOpenTab: false, here: true, job: true, lastPrompt: '', conflicts: [] }], st, 600).els.list.innerHTML as string;
+  assert.match(quick(jobs, sid(6)), /data-act="openTranscript"/, 'a claude -p job here: open its transcript');
+  assert.match(jobs, /class="jobtag"[^>]*>job</);
+  assert.match(jobs, /job chạy nền, không có câu hỏi gõ tay/);
   const opened = runBoard(sessions, { ...st, open: [sid(1)] }).els.list.innerHTML as string;
   assert.equal(quick(opened, sid(1)), '', 'an open row has the full buttons under its chat instead');
   assert.equal((opened.match(/data-act="markSeen"/g) ?? []).length, 1);
@@ -242,6 +246,29 @@ test('9. first data: sessions already idle count as seen', () => {
   const t = Date.now();
   const { els } = runBoard([{ ...base, status: 'idle', statusSince: t - 60e3, conflicts: [] }], {});
   assert.doesNotMatch(els.list.innerHTML, /done/);
+});
+
+test('14. idle sessions with background work have their own filter chip', () => {
+  const { els, errors } = runBoard(all, {});
+  assert.deepEqual(errors, []);
+  assert.match(els.filters.innerHTML, /data-filter="bg" aria-pressed="false">Việc nền đang chạy <span class="n">1/);
+  const only = runBoard(all, { filter: 'bg' }).els.list.innerHTML as string;
+  assert.equal((only.match(/<li [^>]*data-id=/g) ?? []).length, 1);
+  assert.ok(only.includes(`data-id="${sid(2)}"`));
+});
+
+test('15. button side: right by default, left on request (saved); the way in sits at the outer end either way', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.els.app.className, 'list');
+  assert.equal(r.els['al-right'].attrs['aria-pressed'], 'true');
+  assert.equal(r.els['al-left'].attrs['aria-pressed'], 'false');
+  const l = runBoard(all, { align: 'left' });
+  assert.equal(l.els.app.className, 'list btnleft');
+  assert.equal(l.els['al-left'].attrs['aria-pressed'], 'true');
+  assert.match(l.html, /#app\.btnleft \.quick \.go, #app\.btnleft \.actions \[data-act="openSession"\] \{ order: -1; \}/);
+  assert.match(r.html, /#app:not\(\.btnleft\) \.actions \[data-act="openSession"\] \{ order: 1; \}/);
+  assert.match(r.html, /data-align="left"/);
 });
 
 test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {

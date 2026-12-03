@@ -10,6 +10,7 @@ const VIEW_TYPE = 'claudeSessions.board';
 const CLAUDE_OPEN_SESSION = 'claude-vscode.editor.open';
 /** Sessions started from the Claude editor extension; only those can be shown in a Claude tab. */
 const EDITOR_ENTRYPOINT = 'claude-vscode';
+const JOB_ENTRYPOINT = 'sdk-cli';      // claude -p from a script or a scheduled job
 
 function claudeDir(): string {
   const c = vscode.workspace.getConfiguration('claudeSessions').get<string>('claudeDir');
@@ -249,6 +250,7 @@ class Board {
         historyCount: s.history.length,
         here: inThisWindow(s.cwd),
         canOpenTab: canOpenTab(s),
+        job: s.entrypoint === JOB_ENTRYPOINT,
       })),
     });
   }

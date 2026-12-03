@@ -38,22 +38,26 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     --idle: var(--muted);
     --dead: var(--vscode-errorForeground);
     --wait: var(--vscode-editorWarning-foreground, #cca700);
+    /* every state its own colour: working orange, just finished green, background work violet, idle grey, waiting yellow, ended red */
+    --work: var(--vscode-charts-orange, #d18616);
+    --donec: var(--busy);
+    --bgw: var(--tool);
     --you: var(--vscode-textLink-foreground, #3794ff);
     --claude: var(--vscode-charts-green, #3fb950);
     --tool: var(--vscode-symbolIcon-functionForeground, var(--vscode-charts-purple, #b180d7));
     --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
     --left: 460px;
   }
-  :root[data-theme="fog"] { color-scheme: light; --bg: #eef2f5; --fg: #1d2733; --muted: #5f6d7c; --line: #cfd8e0; --hover: #e2e9ef; --sel: #d6e0e9; --focus: #2f6fb0; --btn-bg: #2f6fb0; --btn-fg: #ffffff; --btn2-bg: #dde5ec; --btn2-fg: #1d2733; --link: #2f6fb0; --code-bg: #e2e8ee; --busy: #2e8b57; --wait: #b7791f; --dead: #c0392b; --you: #2f6fb0; --claude: #2e8b57; --tool: #7a4fbf; --idle: #5f6d7c; --btn-border: transparent; }
-  :root[data-theme="daylight"] { color-scheme: light; --bg: #ffffff; --fg: #111827; --muted: #6b7280; --line: #e5e7eb; --hover: #f3f4f6; --sel: #e8eefc; --focus: #2563eb; --btn-bg: #2563eb; --btn-fg: #ffffff; --btn2-bg: #eef0f3; --btn2-fg: #111827; --link: #2563eb; --code-bg: #f3f4f6; --busy: #15803d; --wait: #b45309; --dead: #b91c1c; --you: #2563eb; --claude: #15803d; --tool: #7c3aed; --idle: #6b7280; --btn-border: transparent; }
-  :root[data-theme="midnight"] { color-scheme: dark; --bg: #0e1624; --fg: #d7e0ee; --muted: #8393ab; --line: #22324a; --hover: #16223a; --sel: #1c2c47; --focus: #4ea1ff; --btn-bg: #2d6fd6; --btn-fg: #ffffff; --btn2-bg: #1f2d45; --btn2-fg: #d7e0ee; --link: #6cb2ff; --code-bg: #15213a; --busy: #4cc38a; --wait: #f0b44c; --dead: #ff7a7a; --you: #6cb2ff; --claude: #4cc38a; --tool: #c792ea; --idle: #8393ab; --btn-border: transparent; }
-  :root[data-theme="forest"] { color-scheme: dark; --bg: #141c18; --fg: #d9e3d6; --muted: #8a9c8c; --line: #26342c; --hover: #1b2620; --sel: #22312a; --focus: #9ccf5a; --btn-bg: #5d8f2f; --btn-fg: #ffffff; --btn2-bg: #24332b; --btn2-fg: #d9e3d6; --link: #a7d36b; --code-bg: #1c2822; --busy: #9ccf5a; --wait: #e6c35c; --dead: #f08a6c; --you: #7fc8d6; --claude: #9ccf5a; --tool: #d6a8e0; --idle: #8a9c8c; --btn-border: transparent; }
-  :root[data-theme="dusk"] { color-scheme: dark; --bg: #1c1622; --fg: #ece2ef; --muted: #a294ab; --line: #34283e; --hover: #251d2d; --sel: #2e2338; --focus: #ff8c69; --btn-bg: #d9634a; --btn-fg: #ffffff; --btn2-bg: #2e2338; --btn2-fg: #ece2ef; --link: #ffa48a; --code-bg: #261d2f; --busy: #7fd1a4; --wait: #ffcb6b; --dead: #ff6b81; --you: #ff9e7a; --claude: #7fd1a4; --tool: #c3a6ff; --idle: #a294ab; --btn-border: transparent; }
-  :root[data-theme="graphite"] { color-scheme: dark; --bg: #1b1d21; --fg: #e3e5e8; --muted: #9196a0; --line: #2f3238; --hover: #24272c; --sel: #2c3036; --focus: #8ab4f8; --btn-bg: #3b6fd4; --btn-fg: #ffffff; --btn2-bg: #2a2d33; --btn2-fg: #e3e5e8; --link: #8ab4f8; --code-bg: #23262b; --busy: #5fd08f; --wait: #f2c14e; --dead: #f47174; --you: #8ab4f8; --claude: #5fd08f; --tool: #d4a5f5; --idle: #9196a0; --btn-border: transparent; }
-  :root[data-theme="ocean"] { color-scheme: dark; --bg: #0b1d24; --fg: #d5ecef; --muted: #7fa3ab; --line: #183943; --hover: #11303a; --sel: #164150; --focus: #2fd3c4; --btn-bg: #0f7f78; --btn-fg: #ffffff; --btn2-bg: #143440; --btn2-fg: #d5ecef; --link: #5fe0d3; --code-bg: #102a33; --busy: #6ee7a8; --wait: #ffc857; --dead: #ff7b8a; --you: #5fe0d3; --claude: #9ad1ff; --tool: #c6a4ff; --idle: #7fa3ab; --btn-border: transparent; }
-  :root[data-theme="ember"] { color-scheme: dark; --bg: #1a1512; --fg: #f0e6dc; --muted: #a8998b; --line: #33291f; --hover: #241c17; --sel: #2f241c; --focus: #ffa94d; --btn-bg: #b5601a; --btn-fg: #ffffff; --btn2-bg: #2d231b; --btn2-fg: #f0e6dc; --link: #ffb871; --code-bg: #241c16; --busy: #9ccc65; --wait: #ffd54f; --dead: #ff7043; --you: #ffb871; --claude: #9ccc65; --tool: #e1a3ff; --idle: #a8998b; --btn-border: transparent; }
-  :root[data-theme="plum"] { color-scheme: dark; --bg: #17121f; --fg: #e9e1f5; --muted: #9d90b3; --line: #2e2440; --hover: #201a2c; --sel: #2a2140; --focus: #b388ff; --btn-bg: #6f42e8; --btn-fg: #ffffff; --btn2-bg: #271f38; --btn2-fg: #e9e1f5; --link: #c4a7ff; --code-bg: #211a2e; --busy: #69f0ae; --wait: #ffd740; --dead: #ff6e8a; --you: #c4a7ff; --claude: #69f0ae; --tool: #80d8ff; --idle: #9d90b3; --btn-border: transparent; }
-  :root[data-theme="contrast"] { color-scheme: dark; --bg: #000000; --fg: #ffffff; --muted: #c8c8c8; --line: #6b6b6b; --hover: #1f1f1f; --sel: #2a2a2a; --focus: #ffd60a; --btn-bg: #ffd60a; --btn-fg: #000000; --btn2-bg: #2a2a2a; --btn2-fg: #ffffff; --link: #7cc7ff; --code-bg: #161616; --busy: #3ddc84; --wait: #ffd60a; --dead: #ff5c5c; --you: #7cc7ff; --claude: #3ddc84; --tool: #e0a3ff; --idle: #c8c8c8; --btn-border: transparent; }
+  :root[data-theme="fog"] { color-scheme: light; --bg: #eef2f5; --fg: #1d2733; --muted: #5f6d7c; --line: #cfd8e0; --hover: #e2e9ef; --sel: #d6e0e9; --focus: #2f6fb0; --btn-bg: #2f6fb0; --btn-fg: #ffffff; --btn2-bg: #dde5ec; --btn2-fg: #1d2733; --link: #2f6fb0; --code-bg: #e2e8ee; --busy: #2e8b57; --wait: #9a7b00; --dead: #c0392b; --you: #2f6fb0; --claude: #2e8b57; --tool: #7a4fbf; --idle: #5f6d7c; --btn-border: transparent; --work: #e0620d; }
+  :root[data-theme="daylight"] { color-scheme: light; --bg: #ffffff; --fg: #111827; --muted: #6b7280; --line: #e5e7eb; --hover: #f3f4f6; --sel: #e8eefc; --focus: #2563eb; --btn-bg: #2563eb; --btn-fg: #ffffff; --btn2-bg: #eef0f3; --btn2-fg: #111827; --link: #2563eb; --code-bg: #f3f4f6; --busy: #15803d; --wait: #a16207; --dead: #b91c1c; --you: #2563eb; --claude: #15803d; --tool: #7c3aed; --idle: #6b7280; --btn-border: transparent; --work: #ea580c; }
+  :root[data-theme="midnight"] { color-scheme: dark; --bg: #0e1624; --fg: #d7e0ee; --muted: #8393ab; --line: #22324a; --hover: #16223a; --sel: #1c2c47; --focus: #4ea1ff; --btn-bg: #2d6fd6; --btn-fg: #ffffff; --btn2-bg: #1f2d45; --btn2-fg: #d7e0ee; --link: #6cb2ff; --code-bg: #15213a; --busy: #4cc38a; --wait: #f0b44c; --dead: #ff7a7a; --you: #6cb2ff; --claude: #4cc38a; --tool: #c792ea; --idle: #8393ab; --btn-border: transparent; --work: #ff9f5a; }
+  :root[data-theme="forest"] { color-scheme: dark; --bg: #141c18; --fg: #d9e3d6; --muted: #8a9c8c; --line: #26342c; --hover: #1b2620; --sel: #22312a; --focus: #9ccf5a; --btn-bg: #5d8f2f; --btn-fg: #ffffff; --btn2-bg: #24332b; --btn2-fg: #d9e3d6; --link: #a7d36b; --code-bg: #1c2822; --busy: #9ccf5a; --wait: #e6c35c; --dead: #f08a6c; --you: #7fc8d6; --claude: #9ccf5a; --tool: #d6a8e0; --idle: #8a9c8c; --btn-border: transparent; --work: #f0a05a; }
+  :root[data-theme="dusk"] { color-scheme: dark; --bg: #1c1622; --fg: #ece2ef; --muted: #a294ab; --line: #34283e; --hover: #251d2d; --sel: #2e2338; --focus: #ff8c69; --btn-bg: #d9634a; --btn-fg: #ffffff; --btn2-bg: #2e2338; --btn2-fg: #ece2ef; --link: #ffa48a; --code-bg: #261d2f; --busy: #7fd1a4; --wait: #ffcb6b; --dead: #ff6b81; --you: #ff9e7a; --claude: #7fd1a4; --tool: #c3a6ff; --idle: #a294ab; --btn-border: transparent; --work: #ffa36c; }
+  :root[data-theme="graphite"] { color-scheme: dark; --bg: #1b1d21; --fg: #e3e5e8; --muted: #9196a0; --line: #2f3238; --hover: #24272c; --sel: #2c3036; --focus: #8ab4f8; --btn-bg: #3b6fd4; --btn-fg: #ffffff; --btn2-bg: #2a2d33; --btn2-fg: #e3e5e8; --link: #8ab4f8; --code-bg: #23262b; --busy: #5fd08f; --wait: #f2c14e; --dead: #f47174; --you: #8ab4f8; --claude: #5fd08f; --tool: #d4a5f5; --idle: #9196a0; --btn-border: transparent; --work: #ff9f43; }
+  :root[data-theme="ocean"] { color-scheme: dark; --bg: #0b1d24; --fg: #d5ecef; --muted: #7fa3ab; --line: #183943; --hover: #11303a; --sel: #164150; --focus: #2fd3c4; --btn-bg: #0f7f78; --btn-fg: #ffffff; --btn2-bg: #143440; --btn2-fg: #d5ecef; --link: #5fe0d3; --code-bg: #102a33; --busy: #6ee7a8; --wait: #ffc857; --dead: #ff7b8a; --you: #5fe0d3; --claude: #9ad1ff; --tool: #c6a4ff; --idle: #7fa3ab; --btn-border: transparent; --work: #ffa260; }
+  :root[data-theme="ember"] { color-scheme: dark; --bg: #1a1512; --fg: #f0e6dc; --muted: #a8998b; --line: #33291f; --hover: #241c17; --sel: #2f241c; --focus: #ffa94d; --btn-bg: #b5601a; --btn-fg: #ffffff; --btn2-bg: #2d231b; --btn2-fg: #f0e6dc; --link: #ffb871; --code-bg: #241c16; --busy: #9ccc65; --wait: #ffd54f; --dead: #ff7043; --you: #ffb871; --claude: #9ccc65; --tool: #e1a3ff; --idle: #a8998b; --btn-border: transparent; --work: #ff8a3d; }
+  :root[data-theme="plum"] { color-scheme: dark; --bg: #17121f; --fg: #e9e1f5; --muted: #9d90b3; --line: #2e2440; --hover: #201a2c; --sel: #2a2140; --focus: #b388ff; --btn-bg: #6f42e8; --btn-fg: #ffffff; --btn2-bg: #271f38; --btn2-fg: #e9e1f5; --link: #c4a7ff; --code-bg: #211a2e; --busy: #69f0ae; --wait: #ffd740; --dead: #ff6e8a; --you: #c4a7ff; --claude: #69f0ae; --tool: #80d8ff; --idle: #9d90b3; --btn-border: transparent; --work: #ffab70; }
+  :root[data-theme="contrast"] { color-scheme: dark; --bg: #000000; --fg: #ffffff; --muted: #c8c8c8; --line: #6b6b6b; --hover: #1f1f1f; --sel: #2a2a2a; --focus: #ffd60a; --btn-bg: #ffd60a; --btn-fg: #000000; --btn2-bg: #2a2a2a; --btn2-fg: #ffffff; --link: #7cc7ff; --code-bg: #161616; --busy: #3ddc84; --wait: #ffd60a; --dead: #ff5c5c; --you: #7cc7ff; --claude: #3ddc84; --tool: #e0a3ff; --idle: #c8c8c8; --btn-border: transparent; --work: #ff9f1a; }
   :root[data-theme="contrast"] .row, :root[data-theme="contrast"] .msg { outline: 1px solid var(--line); }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -67,7 +71,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; flex: none; }
   h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
   .summary { color: var(--muted); }
-  .summary b { color: var(--busy); font-weight: 600; }
+  .summary b { color: var(--work); font-weight: 600; }
   .summary .waitsum { color: var(--wait); font-weight: 600; }
   .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
@@ -83,8 +87,11 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .chip[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); border-color: transparent; }
   .chip.waiting { border-color: color-mix(in srgb, var(--wait) 60%, transparent); }
   .chip.waiting .n { color: var(--wait); font-weight: 600; }
-  .chip.done { border-color: color-mix(in srgb, var(--busy) 60%, transparent); }
-  .chip.done .n { color: var(--busy); font-weight: 600; }
+  .chip.done { border-color: color-mix(in srgb, var(--donec) 60%, transparent); }
+  .chip.done .n { color: var(--donec); font-weight: 600; }
+  .chip.bg { border-color: color-mix(in srgb, var(--bgw) 60%, transparent); }
+  .chip.bg .n { color: var(--bgw); font-weight: 600; }
+  .chip.busy .n { color: var(--work); font-weight: 600; }
   .chip:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
   #app { flex: 1; min-height: 0; }
   #app.list { overflow: auto; padding-bottom: 40px; }
@@ -111,17 +118,17 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
   #app.split li.sel > .row { background: var(--sel); }
   .mark { align-self: stretch; border-radius: 2px; background: var(--idle); opacity: .35; }
-  li.busy .mark { background: var(--busy); opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
+  li.busy .mark { background: var(--work); opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
   li.dead .mark { background: var(--dead); opacity: .8; }
   li.waiting .mark, li.conf .mark { background: var(--wait); animation: none; opacity: 1; }
-  li.bg .mark { background: var(--busy); opacity: .5; }
-  li.done .mark { background: var(--busy); opacity: 1; animation: none; }
-  li.done > .row { background: color-mix(in srgb, var(--busy) 9%, transparent); }
-  li.done .name::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--busy); vertical-align: middle; }
+  li.bg .mark { background: var(--bgw); opacity: .8; }
+  li.done .mark { background: var(--donec); opacity: 1; animation: none; }
+  li.done > .row { background: color-mix(in srgb, var(--donec) 9%, transparent); }
+  li.done .name::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--donec); vertical-align: middle; }
   li.waiting > .row { background: color-mix(in srgb, var(--wait) 10%, transparent); }
   /* Working sessions stand out; plain idle ones step back (clear again on hover or when selected). */
-  li.busy > .row, li.busy > .quick { background: color-mix(in srgb, var(--busy) 7%, transparent); }
-  li.bg > .row, li.bg > .quick { background: color-mix(in srgb, var(--busy) 4%, transparent); }
+  li.busy > .row, li.busy > .quick { background: color-mix(in srgb, var(--work) 7%, transparent); }
+  li.bg > .row, li.bg > .quick { background: color-mix(in srgb, var(--bgw) 5%, transparent); }
   li.idle:not(.done):not(.bg):not(.sel) > .row .main,
   li.idle:not(.done):not(.bg):not(.sel) > .row .state,
   li.idle:not(.done):not(.bg):not(.sel) > .row .lane { opacity: .55; transition: opacity .15s; }
@@ -133,6 +140,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .main { min-width: 0; }
   .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jobtag { font-family: var(--mono); font-size: 10.5px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--muted); border-radius: 3px; color: var(--muted); }
   .proj { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
   .prompt, .action { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prompt { margin-top: 2px; color: var(--you); }
@@ -147,14 +155,15 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .bars i { flex: 1; min-height: 1px; background: var(--idle); opacity: .55; border-radius: 1px 1px 0 0; }
   .bars i.zero { opacity: .12; height: 4%; }
   ${Array.from({ length: 10 }, (_, i) => `.bars i.h${i + 1} { height: ${(i + 1) * 10}%; }`).join('\n  ')}
-  li.busy .bars i:not(.zero), .busy .bars i:not(.zero) { background: var(--busy); opacity: .9; }
+  li.busy .bars i:not(.zero), .busy .bars i:not(.zero) { background: var(--work); opacity: .9; }
   .axis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
 
   .state { text-align: right; font-variant-numeric: tabular-nums; }
   .state .s { font-weight: 600; }
-  .busy .state .s, .bg .state .s, .busy > .dhead .s, .bg > .dhead .s { color: var(--busy); }
+  .busy .state .s, .busy > .dhead .s { color: var(--work); }
+  .bg .state .s, .bg > .dhead .s { color: var(--bgw); }
   .waiting .state .s, .waiting > .dhead .s { color: var(--wait); }
-  .done .state .s, .done > .dhead .s { color: var(--busy); }
+  .done .state .s, .done > .dhead .s { color: var(--donec); }
   .dead .state .s, .dead > .dhead .s { color: var(--dead); }
   .state .t { color: var(--muted); font-size: 12px; }
   .tok { color: var(--muted); font-size: 11.5px; }
@@ -163,7 +172,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Buttons under a closed row (list layout); same tint as the row above it. */
   /* Right-aligned, the way-in button last: Open Claude tab lines up in one column down the list. */
   .quick { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 4px 16px 14px 22px; }
-  li.done > .quick { background: color-mix(in srgb, var(--busy) 9%, transparent); }
+  li.done > .quick { background: color-mix(in srgb, var(--donec) 9%, transparent); }
   .quick button.b.go { font-weight: 600; padding: 3px 14px; }
   li.waiting > .quick { background: color-mix(in srgb, var(--wait) 10%, transparent); }
   .dhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
@@ -248,12 +257,17 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .files .t { margin-left: 8px; white-space: nowrap; }
 
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* Button side (header toggle): the way in (Open Claude tab) always sits at the outer end of its row. */
+  #app:not(.btnleft) .actions { justify-content: flex-end; }
+  #app:not(.btnleft) .actions [data-act="openSession"] { order: 1; }
+  #app.btnleft .quick { justify-content: flex-start; }
+  #app.btnleft .quick .go, #app.btnleft .actions [data-act="openSession"] { order: -1; }
   button.b {
     font: inherit; padding: 4px 12px; border-radius: 2px; cursor: pointer;
     color: var(--btn2-fg); background: var(--btn2-bg);
     border: 1px solid var(--btn-border);
   }
-  button.b.seenbtn { color: var(--busy); background: color-mix(in srgb, var(--busy) 16%, transparent); border-color: color-mix(in srgb, var(--busy) 70%, transparent); font-weight: 600; }
+  button.b.seenbtn { color: var(--donec); background: color-mix(in srgb, var(--donec) 16%, transparent); border-color: color-mix(in srgb, var(--donec) 70%, transparent); font-weight: 600; }
   button.b.small { padding: 1px 10px; font-size: 12px; }
   button.b.primary { color: var(--btn-fg); background: var(--btn-bg); }
   button.b:hover { filter: brightness(1.1); }
@@ -271,7 +285,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     body { padding: 18px 16px 0; }
     .row { grid-template-columns: 4px minmax(0, 1fr) 110px; }
     .lane { display: none; }
-    .seg { display: none; }
+    .seg:not(#seg-align) { display: none; }   /* the button side still matters in a narrow list */
   }
   @media (prefers-reduced-motion: reduce) { li.busy .mark { animation: none; } }
 </style>
@@ -283,6 +297,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   <span class="tools">
     <span class="seg" id="seg-layout" role="group">
       <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
+    </span>
+    <span class="seg" id="seg-align" role="group">
+      <button id="al-left" data-align="left"></button><button id="al-right" data-align="right"></button>
     </span>
     <select id="theme" class="sel-theme"></select>
     <span class="seg" id="seg-lang" role="group" aria-label="Language / Ngôn ngữ">
@@ -308,7 +325,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const INITIAL_LANG = '${lang}';
   const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
   let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
-  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', selected: null, leftW: 460 }, vscode.getState() || {});
+  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460 }, vscode.getState() || {});
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
   const stepsOpen = new Set(state.steps);
@@ -317,7 +334,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // seen[id] = the idle time the person has looked at; a later idle time = finished and not yet seen.
   const seen = Object.assign({}, state.seen || {});
   let filter = state.filter || 'all';
-  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, selected: state.selected, leftW: state.leftW });
+  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, selected: state.selected, leftW: state.leftW });
   let data = { now: Date.now(), sessions: [] };
   let receivedAt = Date.now();
   let gotData = false;
@@ -327,7 +344,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const I18N = {
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', themeLabel: 'Giao diện',
-      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột',
+      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
@@ -336,8 +353,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       waitPermission: 'xin quyền chạy lệnh', waitAsking: 'đang hỏi bạn',
       waiting: 'Chờ bạn duyệt', running: 'Đang chạy lệnh', busy: 'Đang làm', done: 'Mới xong', doneSub: (c) => 'lúc ' + c + ', chưa xem',
       idleBg: 'Rảnh, việc nền đang chạy', idle: 'Rảnh', idleSub: (a) => 'từ ' + a + ' trước', dead: 'Đã tắt', deadSub: (p) => 'tiến trình ' + p + ' không còn', unknown: 'Không rõ',
-      fAll: 'Tất cả', fWaiting: 'Chờ duyệt', fDone: 'Mới xong', fBusy: 'Đang làm', fIdle: 'Rảnh', fDead: 'Đã tắt',
-      bar: (n, a, b) => n + ' lượt, ' + a + '–' + b + ' phút trước', noPrompt: 'chưa có câu hỏi',
+      fAll: 'Tất cả', fWaiting: 'Chờ duyệt', fDone: 'Mới xong', fBusy: 'Đang làm', fBg: 'Việc nền đang chạy', fIdle: 'Rảnh', fDead: 'Đã tắt',
+      bar: (n, a, b) => n + ' lượt, ' + a + '–' + b + ' phút trước', noPrompt: 'chưa có câu hỏi', jobTag: 'job', jobTip: 'Chạy nền bằng claude -p (script, job hẹn giờ): không có tab Claude', jobPrompt: 'job chạy nền, không có câu hỏi gõ tay',
       conflict: (who, file, more) => 'Cùng sửa với ' + who + ': ' + file + (more ? ' và ' + more + ' file khác' : ''),
       axisFrom: '6 giờ trước', axisNow: 'bây giờ', tokToday: (n) => n + ' token hôm nay',
       loadingHist: (n) => 'Đang tải ' + n + ' lượt trước…', histCap: 'Giữ 30 lượt gần nhất trong phần hội thoại đã đọc. Muốn xem cũ hơn: Mở file hội thoại.',
@@ -357,7 +374,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     },
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', themeLabel: 'Theme',
-      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns',
+      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
@@ -366,8 +383,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       waitPermission: 'permission to run a tool', waitAsking: 'asking you',
       waiting: 'Waiting for you', running: 'Running a command', busy: 'Working', done: 'Just finished', doneSub: (c) => 'at ' + c + ', not seen yet',
       idleBg: 'Idle, background work running', idle: 'Idle', idleSub: (a) => 'for ' + a, dead: 'Ended', deadSub: (p) => 'process ' + p + ' is gone', unknown: 'Unknown',
-      fAll: 'All', fWaiting: 'Waiting', fDone: 'Just finished', fBusy: 'Working', fIdle: 'Idle', fDead: 'Ended',
-      bar: (n, a, b) => n + (n === 1 ? ' entry, ' : ' entries, ') + a + '–' + b + ' min ago', noPrompt: 'no question yet',
+      fAll: 'All', fWaiting: 'Waiting', fDone: 'Just finished', fBusy: 'Working', fBg: 'Background work running', fIdle: 'Idle', fDead: 'Ended',
+      bar: (n, a, b) => n + (n === 1 ? ' entry, ' : ' entries, ') + a + '–' + b + ' min ago', noPrompt: 'no question yet', jobTag: 'job', jobTip: 'Started by claude -p (a script or scheduled job): it has no Claude tab', jobPrompt: 'background job, no typed question',
       conflict: (who, file, more) => 'Also edited by ' + who + ': ' + file + (more ? ' and ' + more + ' more' : ''),
       axisFrom: '6 h ago', axisNow: 'now', tokToday: (n) => n + ' tokens today',
       loadingHist: (n) => 'Loading ' + n + ' earlier exchanges…', histCap: 'Keeping the last 30 exchanges of the part read. For older ones: Open transcript.',
@@ -499,11 +516,11 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /** Finished (busy -> idle) after the person last marked it seen (the "Mark as seen" button), nothing left running. */
   const isDone = (s) => s.status === 'idle' && !s.background && (seen[s.sessionId] || 0) < (s.statusSince || 0);
   /** Filter group of a session. */
-  const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? 'idle' : 'dead');
+  const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? (s.background ? 'bg' : 'idle') : 'dead');
   /** Order: what needs the person first (waiting, just finished), then work in progress, then the rest. */
-  const rank = (s) => ({ waiting: 0, done: 1, busy: 2, idle: s.background ? 3 : 4, dead: s.status === 'unknown' ? 5 : 6 })[group(s)];
+  const rank = (s) => ({ waiting: 0, done: 1, busy: 2, bg: 3, idle: 4, dead: s.status === 'unknown' ? 5 : 6 })[group(s)];
   const cls = (s) => s.status + (isDone(s) ? ' done' : '') + (s.status === 'idle' && s.background ? ' bg' : '') + (s.conflicts && s.conflicts.length ? ' conf' : '');
-  const FILTERS = () => [['all', L().fAll], ['waiting', L().fWaiting], ['done', L().fDone], ['busy', L().fBusy], ['idle', L().fIdle], ['dead', L().fDead]];
+  const FILTERS = () => [['all', L().fAll], ['waiting', L().fWaiting], ['done', L().fDone], ['busy', L().fBusy], ['bg', L().fBg], ['idle', L().fIdle], ['dead', L().fDead]];
 
   function bars(a) {
     const max = Math.max(1, ...a);
@@ -520,8 +537,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     return '<button class="row" data-act="row" aria-expanded="' + expanded + '">' +
       '<span class="mark"></span>' +
       '<span class="main">' +
-        '<span class="title"><span class="name">' + esc(s.name) + '</span><span class="proj">' + esc(s.project) + '</span></span>' +
-        (s.lastPrompt ? '<div class="prompt">' + esc(s.lastPrompt) + '</div>' : '<div class="action">' + L().noPrompt + '</div>') +
+        '<span class="title"><span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
+        (s.lastPrompt ? '<div class="prompt">' + esc(s.lastPrompt) + '</div>' : '<div class="action">' + (s.job ? L().jobPrompt : L().noPrompt) + '</div>') +
         (s.lastAction ? '<div class="action">' + (s.lastActionReply ? L().replyPrefix : '') + esc(s.lastAction) + (s.lastActionAt ? ', ' + esc(L().ago(ago(s.lastActionAt, now))) : '') + '</div>' : '') +
         (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +
       '</span>' +
@@ -606,7 +623,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const b = (isDone(s) ? '<button class="b small seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
       // The way into the session: always the filled, full-size button of the row.
       (s.canOpenTab ? '<button class="b primary go" data-act="openSession">' + L().openTab + '</button>'
-        : s.here ? '' : '<button class="b small" data-act="openFolder">' + L().openFolder + '</button>');
+        : !s.here ? '<button class="b small" data-act="openFolder">' + L().openFolder + '</button>'
+        // a job (claude -p) in this window has no tab: its transcript is the way in
+        : s.job && s.status !== 'dead' && s.transcriptPath ? '<button class="b small" data-act="openTranscript">' + L().openTranscript + '</button>' : '');
     return b ? '<div class="quick">' + b + '</div>' : '';
   }
 
@@ -727,6 +746,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('seg-layout').setAttribute('aria-label', T.layout);
     $('lay-list').textContent = T.layList;
     $('lay-split').textContent = T.laySplit;
+    $('seg-align').setAttribute('aria-label', T.align);
+    $('al-left').textContent = T.alLeft;
+    $('al-right').textContent = T.alRight;
     $('reload').textContent = T.reload;
     $('reload').setAttribute('title', T.reloadTitle);
     $('filters').setAttribute('aria-label', T.filterLabel);
@@ -758,7 +780,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       '<button class="chip ' + k + '" data-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + label + ' <span class="n">' + (counts[k] || 0) + '</span></button>').join('') : '');
     const list = filter === 'all' ? all : all.filter((s) => group(s) === filter);
     const lay = layout();
-    $('app').className = lay;
+    const left = state.align === 'left';
+    $('app').className = lay + (left ? ' btnleft' : '');
+    $('al-left').setAttribute('aria-pressed', String(left));
+    $('al-right').setAttribute('aria-pressed', String(!left));
     $('lay-list').setAttribute('aria-pressed', String(lay === 'list'));
     $('lay-split').setAttribute('aria-pressed', String(lay === 'split'));
     if (lay === 'split') applyWidth();
@@ -810,6 +835,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const fb = e.target.closest('[data-filter]');
     if (fb) {
       filter = fb.dataset.filter;
+      save();
+      render();
+      return;
+    }
+    const ab = e.target.closest('[data-align]');
+    if (ab) {
+      state.align = ab.dataset.align === 'left' ? 'left' : 'right';
       save();
       render();
       return;
