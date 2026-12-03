@@ -1,0 +1,470 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { collect, SessionView, TranscriptReader } from './sessions';
+import { boardHtml } from './webview';
+import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap } from './notify';
+
+const VIEW_TYPE = 'claudeSessions.board';
+const CLAUDE_OPEN_SESSION = 'claude-vscode.editor.open';
+/** Sessions started from the Claude editor extension; only those can be shown in a Claude tab. */
+const EDITOR_ENTRYPOINT = 'claude-vscode';
+
+function claudeDir(): string {
+  const c = vscode.workspace.getConfiguration('claudeSessions').get<string>('claudeDir');
+  return c && c.trim() ? c.trim().replace(/^~(?=$|\/)/, os.homedir()) : path.join(os.homedir(), '.claude');
+}
+
+type Lang = 'vi' | 'en';
+
+/** claudeSessions.language: 'vi', 'en', or 'auto' (Cursor's display language). */
+function lang(): Lang {
+  const v = vscode.workspace.getConfiguration('claudeSessions').get<string>('language', 'auto');
+  if (v === 'vi' || v === 'en') return v;
+  return vscode.env.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
+}
+
+const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'contrast'];
+function theme(): string {
+  const v = vscode.workspace.getConfiguration('claudeSessions').get<string>('theme', 'auto');
+  return THEMES.includes(v) ? v : 'auto';
+}
+
+const TEXT = {
+  vi: {
+    errTab: 'Không mở được tab Claude', errFolder: 'Không mở được thư mục', errTranscript: 'Không mở được file hội thoại', errFile: 'Không mở được file',
+    copied: 'Đã sao chép session id', reply: 'Trả lời: ',
+    barWaiting: (n: number) => `$(bell) Claude ${n} chờ bạn duyệt`, barBusy: (n: number) => `$(pulse) Claude ${n} đang làm`, barIdle: (n: number) => `$(circle-outline) Claude ${n} rảnh`,
+    none: 'Không có session nào', noteWaiting: ' — chờ bạn duyệt', noteBg: ' — việc nền đang chạy', clickToOpen: 'Bấm để mở bảng',
+    openTab: 'Mở tab Claude', openBoard: 'Mở bảng', mute: 'Tắt báo session này',
+    waiting: (name: string, project: string, why?: string) =>
+      `Claude "${name}" (${project}) đang chờ bạn duyệt${why === 'permission prompt' ? ' quyền chạy lệnh' : why ? ': ' + why : ''}.`,
+    done: (name: string, project: string, last?: string) => `Claude "${name}" (${project}) xong việc.${last ? ' ' + last : ''}`,
+  },
+  en: {
+    errTab: 'Could not open the Claude tab', errFolder: 'Could not open the folder', errTranscript: 'Could not open the transcript', errFile: 'Could not open the file',
+    copied: 'Session id copied', reply: 'Reply: ',
+    barWaiting: (n: number) => `$(bell) Claude ${n} waiting for you`, barBusy: (n: number) => `$(pulse) Claude ${n} working`, barIdle: (n: number) => `$(circle-outline) Claude ${n} idle`,
+    none: 'No sessions', noteWaiting: ' — waiting for you', noteBg: ' — background work running', clickToOpen: 'Click to open the board',
+    openTab: 'Open Claude tab', openBoard: 'Open board', mute: 'Mute this session',
+    waiting: (name: string, project: string, why?: string) =>
+      `Claude "${name}" (${project}) is waiting for you${why === 'permission prompt' ? ' to allow a tool' : why ? ': ' + why : ''}.`,
+    done: (name: string, project: string, last?: string) => `Claude "${name}" (${project}) has finished.${last ? ' ' + last : ''}`,
+  },
+};
+const T = () => TEXT[lang()];
+
+function refreshMs(): number {
+  const s = vscode.workspace.getConfiguration('claudeSessions').get<number>('refreshSeconds') ?? 5;
+  return Math.max(2, s) * 1000;
+}
+
+function realLower(p: string): string {
+  let r = path.resolve(p);
+  try {
+    r = fs.realpathSync(r);
+  } catch {
+    // gone: compare as written
+  }
+  return process.platform === 'darwin' || process.platform === 'win32' ? r.toLowerCase() : r;
+}
+
+function windowFolders(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).map((f) => realLower(f.uri.fsPath));
+}
+
+/** True when `cwd` is (inside) a folder open in this window. */
+function inThisWindow(cwd: string): boolean {
+  if (!cwd) return false;
+  const c = realLower(cwd);
+  return windowFolders().some((w) => c === w || c.startsWith(w + path.sep));
+}
+
+/**
+ * The session's Claude tab lives in this window: an editor session whose cwd is
+ * exactly a folder of this window (the Claude extension starts sessions in the
+ * workspace folder). A window that only holds a parent folder does not count —
+ * opening the session there could attach a second process to it.
+ */
+function canOpenTab(s: SessionView): boolean {
+  if (s.status === 'dead' || s.entrypoint !== EDITOR_ENTRYPOINT || !s.cwd) return false;
+  const c = realLower(s.cwd);
+  return windowFolders().includes(c);
+}
+
+async function attempt(what: string, f: () => Thenable<unknown>): Promise<void> {
+  try {
+    await f();
+  } catch (e) {
+    void vscode.window.showErrorMessage(`${what}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/** One read loop per window, shared by the status bar, the notifications and the board. */
+class Collector {
+  latest: SessionView[] = [];
+  /** False until the first read finished (latest is then real, not the empty start value). */
+  hasRead = false;
+  private reader = new TranscriptReader();
+  private listeners = new Set<(v: SessionView[]) => void>();
+  private timer: NodeJS.Timeout | undefined;
+  private debounce: NodeJS.Timeout | undefined;
+  private watcher: fs.FSWatcher | undefined;
+  private stopped = false;
+
+  start(): void {
+    this.tick();
+  }
+
+  on(f: (v: SessionView[]) => void): vscode.Disposable {
+    this.listeners.add(f);
+    f(this.latest);
+    return { dispose: () => this.listeners.delete(f) };
+  }
+
+  private lastTick = 0;
+
+  /** Re-read now (and restart the period); at most once a second. */
+  tick(): void {
+    if (this.stopped) return;
+    if (this.timer) clearTimeout(this.timer);
+    const wait = 1000 - (Date.now() - this.lastTick);
+    if (wait > 0) {
+      this.timer = setTimeout(() => this.tick(), wait);
+      return;
+    }
+    this.lastTick = Date.now();
+    this.watch();
+    try {
+      this.latest = collect(claudeDir(), this.reader);
+      this.hasRead = true;
+      for (const f of this.listeners) {
+        try {
+          f(this.latest);
+        } catch (e) {
+          console.error('[claude-sessions] listener failed', e);
+        }
+      }
+    } catch (e) {
+      console.error('[claude-sessions] read failed', e);
+    } finally {
+      this.timer = setTimeout(() => this.tick(), refreshMs()); // re-reads the setting each time
+    }
+  }
+
+  /** A session file changed: re-read shortly. */
+  soon(): void {
+    if (this.debounce) clearTimeout(this.debounce);
+    this.debounce = setTimeout(() => this.tick(), 300);
+  }
+
+  /** Watch the sessions dir; re-created after an error or once the dir appears. */
+  private watch(): void {
+    if (this.watcher) return;
+    try {
+      const w = fs.watch(path.join(claudeDir(), 'sessions'), () => this.soon());
+      w.on('error', () => {
+        w.close();
+        if (this.watcher === w) this.watcher = undefined;
+      });
+      this.watcher = w;
+    } catch {
+      // no sessions dir yet: the timer still polls and tries again
+    }
+  }
+
+  dispose(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    if (this.debounce) clearTimeout(this.debounce);
+    this.watcher?.close();
+    this.listeners.clear();
+  }
+}
+
+class Board {
+  private static current: Board | undefined;
+  private last: SessionView[] = [];
+  private disposables: vscode.Disposable[] = [];
+  /** Sessions the page shows open: only these carry their history (it is large). */
+  private visible = new Set<string>();
+
+  static show(collector: Collector): void {
+    if (Board.current) {
+      Board.current.panel.reveal();
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Claude Sessions', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      retainContextWhenHidden: true,
+      localResourceRoots: [],
+    });
+    Board.current = new Board(panel, collector);
+  }
+
+  static revive(panel: vscode.WebviewPanel, collector: Collector): void {
+    if (Board.current) {
+      panel.dispose(); // one board per window
+      Board.current.panel.reveal();
+      return;
+    }
+    panel.webview.options = { enableScripts: true, localResourceRoots: [] };
+    Board.current = new Board(panel, collector);
+  }
+
+  /** New code loaded: let go of the open tab (still open) so the new code can take it over. */
+  static detach(): vscode.WebviewPanel | undefined {
+    const b = Board.current;
+    if (!b) return undefined;
+    b.dispose();
+    return b.panel;
+  }
+
+  private constructor(
+    private readonly panel: vscode.WebviewPanel,
+    private readonly collector: Collector,
+  ) {
+    panel.iconPath = new vscode.ThemeIcon('pulse');
+    panel.webview.html = boardHtml(panel.webview.cspSource, lang(), theme());
+    this.disposables.push(
+      panel.webview.onDidReceiveMessage((m) => attempt('Claude Sessions', () => this.onMessage(m))),
+      panel.onDidChangeViewState(() => panel.visible && this.post(collector.latest)),
+      panel.onDidDispose(() => this.dispose()),
+      collector.on((v) => this.post(v)),
+    );
+  }
+
+  private post(views: SessionView[]): void {
+    this.last = views;
+    if (!this.panel.visible) return;
+    void this.panel.webview.postMessage({
+      type: 'data',
+      now: Date.now(),
+      lang: lang(),
+      theme: theme(),
+      sessions: views.map((s) => ({
+        ...s,
+        history: this.visible.has(s.sessionId) ? s.history : [],
+        historyCount: s.history.length,
+        here: inThisWindow(s.cwd),
+        canOpenTab: canOpenTab(s),
+      })),
+    });
+  }
+
+  private async onMessage(m: any): Promise<void> {
+    if (m?.type === 'refresh') return this.collector.tick();
+    if (m?.type === 'theme' && THEMES.includes(m.theme)) {
+      await vscode.workspace.getConfiguration('claudeSessions').update('theme', m.theme, vscode.ConfigurationTarget.Global);
+      return;
+    }
+    if (m?.type === 'lang' && (m.lang === 'vi' || m.lang === 'en')) {
+      await vscode.workspace.getConfiguration('claudeSessions').update('language', m.lang, vscode.ConfigurationTarget.Global);
+      return; // the configuration listener re-reads and redraws
+    }
+    if (m?.type === 'visible') {
+      const next = new Set<string>((Array.isArray(m.ids) ? m.ids : []).filter((x: unknown) => typeof x === 'string').slice(0, 50));
+      const added = [...next].some((x) => !this.visible.has(x));
+      this.visible = next;
+      if (added) this.post(this.last); // send the newly opened session's history now
+      return;
+    }
+    const s = this.last.find((x) => x.sessionId === m?.sessionId);
+    if (!s) return;
+    switch (m.type) {
+      case 'openSession':
+        if (!canOpenTab(s)) return;
+        return attempt(T().errTab, () => vscode.commands.executeCommand(CLAUDE_OPEN_SESSION, s.sessionId));
+      case 'openFolder':
+        if (s.cwd)
+          return attempt(T().errFolder, () =>
+            vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(s.cwd), { forceNewWindow: true }),
+          );
+        return;
+      case 'openTranscript':
+        if (s.transcriptPath)
+          return attempt(T().errTranscript, () =>
+            vscode.window.showTextDocument(vscode.Uri.file(s.transcriptPath!), { preview: true }),
+          );
+        return;
+      case 'openFile': {
+        // Only a file from this session's own list.
+        const e = s.edited.find((x) => x.file === m.file);
+        if (e) return attempt(T().errFile, () => vscode.window.showTextDocument(vscode.Uri.file(e.file), { preview: true }));
+        return;
+      }
+      case 'copyId':
+        await vscode.env.clipboard.writeText(s.sessionId);
+        void vscode.window.setStatusBarMessage(T().copied, 2000);
+        return;
+    }
+  }
+
+  private dispose(): void {
+    this.disposables.forEach((d) => d.dispose());
+    this.disposables = [];
+    if (Board.current === this) Board.current = undefined;
+  }
+}
+
+/**
+ * The running app of one window. The extension shell (extension.ts) owns the
+ * command and the tab serializer and forwards them here, so this module can be
+ * replaced by newly installed code without reloading the window.
+ */
+export interface App {
+  open(): void;
+  revive(panel: vscode.WebviewPanel): void;
+  /** Release the open board tab without closing it (handed to the next App). */
+  detachPanel(): vscode.WebviewPanel | undefined;
+  /** What the next App needs to carry on: the last state of each session, so a change during the swap still notifies. */
+  carry(): Carry;
+  dispose(): void;
+}
+
+export interface Carry {
+  prev?: Map<string, Snap>;
+}
+
+export function start(carried?: Carry): App {
+  const subs: vscode.Disposable[] = [];
+  try {
+    return startIn(subs, carried);
+  } catch (e) {
+    subs.forEach((d) => d.dispose()); // failed part-way: leave nothing behind
+    throw e;
+  }
+}
+
+function startIn(subs: vscode.Disposable[], carried?: Carry): App {
+  const ctx = { subscriptions: subs };
+  const collector = new Collector();
+  ctx.subscriptions.push(collector);
+
+  // Status bar + notifications.
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  item.command = 'claudeSessions.open';
+  ctx.subscriptions.push(item);
+  let prev: Map<string, Snap> | undefined = carried?.prev;
+  let lastPrune = 0;
+  ctx.subscriptions.push(
+    collector.on((all) => {
+      if (!collector.hasRead || (!all.length && !prev)) return; // before the first read
+      const now = Date.now();
+      if (now - lastPrune > 3600e3) {
+        pruneClaims(now);
+        lastPrune = now;
+      }
+      if (prev) for (const ev of diffEvents(prev, all, now)) notify(ev, collector);
+      const next = new Map(prev ?? []);
+      for (const v of all) {
+        // An unreadable status for one read keeps the last known state, so its transition is not lost.
+        if (v.status === 'unknown' && next.has(v.sessionId)) continue;
+        next.set(v.sessionId, snap(v, prev?.get(v.sessionId)));
+      }
+      // Sessions whose file is gone for good: drop after a day.
+      for (const [id, sn] of next) if (!all.some((v) => v.sessionId === id) && now - (sn.statusSince ?? 0) > 24 * 3600e3) next.delete(id);
+      prev = next;
+      const live = all.filter((s) => s.status !== 'dead');
+      const busy = live.filter((s) => s.status === 'busy');
+      const wait = live.filter((s) => s.maybeWaiting);
+      item.text = wait.length
+        ? T().barWaiting(wait.length)
+        : busy.length
+          ? T().barBusy(busy.length)
+          : T().barIdle(live.length);
+      item.backgroundColor = wait.length ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+      const md = new vscode.MarkdownString();
+      if (!live.length) md.appendText(T().none);
+      for (const s of live) {
+        const mark = s.maybeWaiting ? '⚠ ' : s.status === 'busy' ? '● ' : s.background ? '◐ ' : '○ ';
+        const note = s.maybeWaiting ? T().noteWaiting : s.status === 'idle' && s.background ? T().noteBg : '';
+        md.appendText(`${mark}${s.name}  (${s.project})${note}`);
+        md.appendMarkdown('\n\n');
+      }
+      md.appendText(T().clickToOpen);
+      item.tooltip = md;
+      item.show();
+    }),
+  );
+  // A language (or any) setting change: redraw now.
+  ctx.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('claudeSessions')) collector.tick();
+    }),
+  );
+  collector.start();
+  return {
+    open: () => Board.show(collector),
+    revive: (panel) => Board.revive(panel, collector),
+    detachPanel: () => Board.detach(),
+    carry: () => ({ prev }),
+    dispose: () => {
+      Board.detach(); // the tab itself stays: it is restored with the window, or taken over by new code
+      subs.forEach((d) => d.dispose());
+      subs.length = 0;
+      stopNotifications();
+    },
+  };
+}
+
+function notifyEnabled(s: SessionView): boolean {
+  const cfg = vscode.workspace.getConfiguration('claudeSessions');
+  if (!cfg.get<boolean>('notify', true)) return false;
+  const muted = cfg.get<string[]>('notifyMuted', []);
+  return !muted.includes(s.sessionId) && !muted.includes(s.name);
+}
+
+/**
+ * One window tells the person: the window holding the session's Claude tab
+ * claims at once, the others a refresh period later (in case none holds it).
+ */
+const pendingFires = new Set<NodeJS.Timeout>();
+
+/** The event still describes the session as it is now (a delayed notification must not arrive stale). */
+function stillTrue(ev: NotifyEvent, collector: Collector): boolean {
+  const now = collector.latest.find((v) => v.sessionId === ev.session.sessionId);
+  if (!now) return false;
+  if (ev.kind === 'waiting') return now.status === 'waiting' && now.maybeWaiting?.since === ev.session.maybeWaiting?.since;
+  return now.status === 'idle' && !now.background && now.statusSince === ev.session.statusSince;
+}
+
+function notify(ev: NotifyEvent, collector: Collector): void {
+  const s = ev.session;
+  if (!notifyEnabled(s)) return;
+  const here = canOpenTab(s);
+  const fire = () => {
+    if (!stillTrue(ev, collector) || !claimOnce(ev.key)) return;
+    const open = here ? T().openTab : T().openBoard;
+    const mute = T().mute;
+    const text =
+      ev.kind === 'waiting'
+        ? T().waiting(s.name, s.project, s.waitingFor)
+        : T().done(s.name, s.project, s.lastAction && (s.lastActionReply ? T().reply : '') + s.lastAction);
+    const show = ev.kind === 'waiting' ? vscode.window.showWarningMessage : vscode.window.showInformationMessage;
+    void show(text, open, mute).then(async (pick) => {
+      if (pick === open) {
+        if (here) await attempt(T().errTab, () => vscode.commands.executeCommand(CLAUDE_OPEN_SESSION, s.sessionId));
+        else await vscode.commands.executeCommand('claudeSessions.open');
+      } else if (pick === mute) {
+        const cfg = vscode.workspace.getConfiguration('claudeSessions');
+        const muted = cfg.get<string[]>('notifyMuted', []);
+        await cfg.update('notifyMuted', [...new Set([...muted, s.sessionId])], vscode.ConfigurationTarget.Global);
+      }
+    });
+  };
+  if (here) fire();
+  else {
+    const t = setTimeout(() => {
+      pendingFires.delete(t);
+      fire();
+    }, refreshMs() + 1000);
+    pendingFires.add(t);
+  }
+}
+
+function stopNotifications(): void {
+  for (const t of pendingFires) clearTimeout(t);
+  pendingFires.clear();
+}
