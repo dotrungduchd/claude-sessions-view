@@ -212,7 +212,7 @@ test('8. needs-you first: waiting, then just finished (not yet seen), then busy;
   assert.ok(split.indexOf('data-chat=') < split.indexOf('data-act="openSession"'), 'buttons below the chat');
 });
 
-test('12. list layout: closed rows carry quick buttons (chat history, mark seen, open tab); the row itself opens nothing; open rows and two columns differ', () => {
+test('12. list layout: a click on the row opens the session (tab, folder window, transcript or chat); the buttons keep chat history and mark seen; two columns select', () => {
   const t = Date.now();
   const sessions = [
     { ...base, sessionId: sid(1), name: 'just-done', status: 'idle', statusSince: t - 60e3, conflicts: [] },
@@ -225,32 +225,35 @@ test('12. list layout: closed rows carry quick buttons (chat history, mark seen,
     const li = html.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '';
     return (li.match(/<div class="quick">([\s\S]*?)<\/div>/) ?? [])[1] ?? '';
   };
-  // narrow window: two columns fall back to the list, and the buttons show there
+  // narrow window: two columns fall back to the list
   const { els, errors } = runBoard(sessions, { ...st, layout: 'split' }, 600);
   assert.deepEqual(errors, []);
   const list: string = els.list.innerHTML;
-  assert.match(quick(list, sid(1)), /data-act="markSeen">Đánh dấu đã xem<\/button><button class="b primary go" data-act="openSession"/);
-  assert.match(quick(list, sid(2)), /class="b primary go" data-act="openSession"/, 'filled on every row, not only where an approval waits');
-  assert.match(quick(list, sid(2)), /data-act="openSession"/);
-  assert.doesNotMatch(quick(list, sid(2)), /markSeen/, 'mark seen only on a finished session');
-  assert.match(quick(list, sid(3)), /data-act="openFolder"/, 'no Claude tab here: open its folder window');
-  assert.equal(quick(list, sid(4)), '<button class="b small chatbtn" data-act="toggleChat" aria-expanded="false">Lịch sử chat</button>', 'an ended session: only its chat');
-  for (const i of [1, 2, 3]) assert.match(quick(list, sid(i)), /^<button class="b small chatbtn" data-act="toggleChat" aria-expanded="false">Lịch sử chat<\/button>/, 'chat history first on every row');
-  assert.doesNotMatch(list, /data-act="row"/, 'list layout: a click on the row opens nothing');
-  assert.match(list, /<div class="row">/);
+  const row = (html: string, id: string) => ((html.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '').match(/<button class="row"[^>]*>/) ?? [''])[0];
+  // the row is the way in
+  assert.equal(row(list, sid(1)), '<button class="row" data-act="go" data-go="openSession" title="Bấm để mở tab Claude">');
+  assert.match(row(list, sid(3)), /data-go="openFolder"/, 'no Claude tab here: its folder window');
+  assert.match(row(list, sid(4)), /data-go="toggleChat"/, 'ended: its chat history');
+  // no blue button any more; only what the row cannot do
+  assert.doesNotMatch(list, /data-act="open(Session|Folder|Transcript)"|class="b primary/, 'no separate open buttons in the list');
+  assert.equal(quick(list, sid(1)), '<button class="b small chatbtn" data-act="toggleChat" aria-expanded="false">Lịch sử chat</button><button class="b small seenbtn" data-act="markSeen">Đánh dấu đã xem</button>');
+  assert.equal(quick(list, sid(2)), '<button class="b small chatbtn" data-act="toggleChat" aria-expanded="false">Lịch sử chat</button>', 'mark seen only on a finished session');
+  assert.equal(quick(list, sid(4)), '', 'ended: the row itself opens the chat');
   const jobs = runBoard([{ ...base, sessionId: sid(6), name: 'job-c0', status: 'busy', canOpenTab: false, here: true, job: true, lastPrompt: '', conflicts: [] }], st, 600).els.list.innerHTML as string;
-  assert.match(quick(jobs, sid(6)), /data-act="openTranscript"/, 'a claude -p job here: open its transcript');
+  assert.match(row(jobs, sid(6)), /data-go="openTranscript"/, 'a claude -p job here: its transcript');
   assert.match(jobs, /class="jobtag"[^>]*>job</);
   assert.match(jobs, /job chạy nền, không có câu hỏi gõ tay/);
   const opened = runBoard(sessions, { ...st, open: [sid(1)] }).els.list.innerHTML as string;
   assert.equal(quick(opened, sid(1)), '', 'an open row has the full buttons under its chat instead');
   assert.equal((opened.match(/data-act="markSeen"/g) ?? []).length, 1);
   assert.match(opened, /<div class="actions"><button class="b chatbtn" data-act="toggleChat" aria-expanded="true">Ẩn lịch sử chat<\/button>/, 'an open chat closes from its own button');
+  assert.doesNotMatch(opened, /data-act="openSession"/, 'list: the row opens the tab, no button for it under the chat');
   const split = runBoard(sessions, { ...st, layout: 'split' }, 1400).els.list.innerHTML as string;
   assert.doesNotMatch(split, /class="quick"/, 'two columns: the buttons are in the right column');
   assert.match(split, /<button class="row" data-act="row"/, 'two columns: a click on the row still selects it');
   const right = runBoard(sessions, { ...st, layout: 'split', selected: sid(2) }, 1400).els.detail.innerHTML as string;
   assert.doesNotMatch(right, /toggleChat/, 'the right column is the chat: no button for it');
+  assert.match(right, /class="b primary" data-act="openSession"/, 'two columns keep the open-tab button');
 });
 
 test('9. first data: sessions already idle count as seen', () => {
@@ -371,7 +374,7 @@ test('10. English: every visible word switches, numbers in English style; the da
   const h: string = en.els.list.innerHTML;
   const r = runBoardLang([{ ...s, lastAction: 'Done.', lastActionReply: true }], {}, 'en').els.list.innerHTML as string;
   assert.match(r, /class="action">Reply: Done\./);
-  for (const w of ['Waiting for you', 'permission to run a tool', 'Open Claude tab', 'Hide session info', 'Tokens today', '5.6M tokens today', 'Show 2 steps Claude took', 'You'])
+  for (const w of ['Waiting for you', 'permission to run a tool', 'Click to open the Claude tab', 'Hide session info', 'Tokens today', '5.6M tokens today', 'Show 2 steps Claude took', 'You'])
     assert.ok(h.includes(w), w);
   assert.doesNotMatch(h + en.els.summary.innerHTML, /[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹđ]/i, 'no Vietnamese left');
   assert.match(en.els.summary.innerHTML, /1 session: <span class="waitsum">1 waiting for you<\/span>/);

@@ -141,7 +141,6 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     width: 100%; padding: 12px 12px 12px 0; text-align: left; color: inherit; font: inherit;
     background: none; border: 0; cursor: pointer;
   }
-  div.row { cursor: default; } /* list layout: the row opens nothing; its buttons do */
   /* The row and its button bar light up together, so the buttons sit inside the hover, not on its edge. */
   li:hover > .row, li:hover > .quick { background: var(--hover); }
   .row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
@@ -412,7 +411,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', chatHide: 'Ẩn lịch sử chat', themeLabel: 'Giao diện',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
@@ -442,7 +441,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', chatHide: 'Hide chat history', themeLabel: 'Theme',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
@@ -601,10 +600,24 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     }).join('');
   }
 
-  /** Two columns: the row is a button that selects the session. List: plain text; its chat opens from a button. */
+  /**
+   * The way into a session from a click on its row (list layout): its Claude tab; no tab here → its folder's
+   * window; a claude -p job here → its transcript; otherwise (ended, …) → its chat history on the board.
+   */
+  function wayIn(s) {
+    if (s.status === 'dead') return 'toggleChat';
+    if (s.canOpenTab) return 'openSession';
+    if (!s.here) return 'openFolder';
+    if (s.job && s.transcriptPath) return 'openTranscript';
+    return 'toggleChat';
+  }
+
+  /** Two columns: the row selects the session. List: the row opens the session (wayIn). */
   function rowHtml(s, now, selected, pick) {
     const [st, t] = stateText(s, now);
-    return (pick ? '<button class="row" data-act="row" aria-expanded="' + selected + '">' : '<div class="row">') +
+    const go = wayIn(s);
+    return (pick ? '<button class="row" data-act="row" aria-expanded="' + selected + '">'
+      : '<button class="row" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '">') +
       '<span class="mark"></span>' +
       '<span class="main">' +
         '<span class="title"><span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
@@ -614,7 +627,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       '</span>' +
       '<span class="lane"><span class="bars">' + bars(s.activity) + '</span><span class="axis"><span>' + L().axisFrom + '</span><span>' + L().axisNow + '</span></span></span>' +
       '<span class="state"><div class="s" title="' + esc(st) + '">' + esc(st) + '</div><div class="t" title="' + esc(t) + '">' + esc(t) + '</div>' + (s.tokensToday ? '<div class="tok">' + esc(L().tokToday(num(tokTotal(s.tokensToday)))) + '</div>' : '') + '</span>' +
-    (pick ? '</button>' : '</div>');
+    '</button>';
   }
 
   /** "Bash: Run tests" -> the tool name coloured, the rest plain. */
@@ -690,14 +703,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
    * An open row already has the full set under its chat.
    */
   function quickHtml(s) {
-    if (s.status === 'dead') return '<div class="quick">' + chatBtn(false, true) + '</div>'; // ended: only its chat to read
-    const b = chatBtn(false, true) + (isDone(s) ? '<button class="b small seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
-      // The way into the session: always the filled, full-size button of the row.
-      (s.canOpenTab ? '<button class="b primary go" data-act="openSession">' + L().openTab + '</button>'
-        : !s.here ? '<button class="b small" data-act="openFolder">' + L().openFolder + '</button>'
-        // a job (claude -p) in this window has no tab: its transcript is the way in
-        : s.job && s.status !== 'dead' && s.transcriptPath ? '<button class="b small" data-act="openTranscript">' + L().openTranscript + '</button>' : '');
-    return b ? '<div class="quick">' + b + '</div>' : '';
+    // The way into the session is a click on the row itself (wayIn); here only what the row cannot do.
+    if (s.status === 'dead') return ''; // ended: the row opens its chat
+    return '<div class="quick">' + chatBtn(false, true) + (isDone(s) ? '<button class="b small seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') + '</div>';
   }
 
   /** The way into a session's chat history in the list layout (the row itself no longer opens it). */
@@ -708,8 +716,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   function actionsHtml(s, inList) {
     return '<div class="actions">' + (inList ? chatBtn(true, false) : '') +
         (isDone(s) ? '<button class="b seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
-        (s.canOpenTab ? '<button class="b primary" data-act="openSession">' + L().openTab + '</button>' : '') +
-        (s.here ? '' : '<button class="b' + (s.canOpenTab ? '' : ' primary') + '" data-act="openFolder">' + L().openFolder + '</button>') +
+        (s.canOpenTab && !inList ? '<button class="b primary" data-act="openSession">' + L().openTab + '</button>' : '') + // list: the row opens it
+        (s.here ? '' : '<button class="b' + (s.canOpenTab || inList ? '' : ' primary') + '" data-act="openFolder">' + L().openFolder + '</button>') +
         (s.transcriptPath ? '<button class="b" data-act="openTranscript">' + L().openTranscript + '</button>' : '') +
         '<button class="b" data-act="copyId">' + L().copyId + '</button>' +
         '<button class="b" data-act="toggleInfo" aria-expanded="' + infoOpen.has(s.sessionId) + '">' + (infoOpen.has(s.sessionId) ? L().hideInfo : L().info) + '</button>' +
@@ -998,6 +1006,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       return;
     }
     if (act === 'toggleChat') return toggleIn(open, id);
+    if (act === 'go') { // list layout: the row is the way in
+      const go = btn.dataset.go;
+      if (go === 'toggleChat') return toggleIn(open, id);
+      if (['openSession', 'openFolder', 'openTranscript'].includes(go)) vscode.postMessage({ type: go, sessionId: id });
+      return;
+    }
     if (act === 'toggleFiles') return toggleIn(filesOpen, id);
     if (act === 'toggleSteps') return toggleIn(stepsOpen, id);
     if (act === 'toggleHist') return toggleIn(histOpen, id);
