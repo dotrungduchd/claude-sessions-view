@@ -146,6 +146,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .tok { color: var(--muted); font-size: 11.5px; }
 
   .more { padding: 4px 12px 16px 22px; }
+  /* Buttons under a closed row (list layout); same tint as the row above it. */
+  .quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px 22px; }
+  li.done > .quick { background: color-mix(in srgb, var(--busy) 9%, transparent); }
+  li.waiting > .quick { background: color-mix(in srgb, var(--wait) 10%, transparent); }
   .dhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
   .dhead h2 { font-size: 17px; font-weight: 600; margin: 0; }
   .dhead .s { font-weight: 600; }
@@ -577,6 +581,19 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       '</dl>';
   }
 
+  /**
+   * List layout (chosen, or forced by a narrow window): the main buttons under a
+   * closed row, so a session can be marked seen or opened without unfolding it.
+   * An open row already has the full set under its chat.
+   */
+  function quickHtml(s) {
+    const b = (isDone(s) ? '<button class="b small seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
+      // Filled only where the person must go (an approval waits); elsewhere a quiet button.
+      (s.canOpenTab ? '<button class="b small' + (s.status === 'waiting' ? ' primary' : '') + '" data-act="openSession">' + L().openTab + '</button>'
+        : s.here ? '' : '<button class="b small" data-act="openFolder">' + L().openFolder + '</button>');
+    return b ? '<div class="quick">' + b + '</div>' : '';
+  }
+
   function actionsHtml(s) {
     return '<div class="actions">' +
         (isDone(s) ? '<button class="b seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
@@ -732,7 +749,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       }
       const isOpen = open.has(s.sessionId);
       return '<li class="' + cls(s) + '" data-id="' + id + '">' + rowHtml(s, now, isOpen) +
-        (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : '') + '</li>';
+        (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : s.status === 'dead' ? '' : quickHtml(s)) + '</li>';
     }).join('');
 
     const s = lay === 'split' ? list.find((x) => x.sessionId === state.selected) : null;

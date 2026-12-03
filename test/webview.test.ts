@@ -204,6 +204,37 @@ test('8. needs-you first: waiting, then just finished (not yet seen), then busy;
   assert.ok(split.indexOf('data-chat=') < split.indexOf('data-act="openSession"'), 'buttons below the chat');
 });
 
+test('12. list layout: closed rows carry quick buttons (mark seen, open tab); open rows, two columns and ended sessions do not', () => {
+  const t = Date.now();
+  const sessions = [
+    { ...base, sessionId: sid(1), name: 'just-done', status: 'idle', statusSince: t - 60e3, conflicts: [] },
+    { ...base, sessionId: sid(2), name: 'busy-one', status: 'busy', conflicts: [] },
+    { ...base, sessionId: sid(3), name: 'elsewhere', status: 'idle', statusSince: t - 3600e3, canOpenTab: false, here: false, conflicts: [] },
+    { ...base, sessionId: sid(4), name: 'ended', status: 'dead', conflicts: [] },
+  ];
+  const st = { seenInit: true, seen: { [sid(1)]: t - 600e3, [sid(3)]: t - 3600e3 } };
+  const quick = (html: string, id: string) => {
+    const li = html.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '';
+    return (li.match(/<div class="quick">([\s\S]*?)<\/div>/) ?? [])[1] ?? '';
+  };
+  // narrow window: two columns fall back to the list, and the buttons show there
+  const { els, errors } = runBoard(sessions, { ...st, layout: 'split' }, 600);
+  assert.deepEqual(errors, []);
+  const list: string = els.list.innerHTML;
+  assert.match(quick(list, sid(1)), /data-act="markSeen">Đánh dấu đã xem<\/button><button class="b small" data-act="openSession"/);
+  const waiting = runBoard([{ ...base, status: 'waiting', waitingFor: 'permission prompt' }], {}, 600).els.list.innerHTML as string;
+  assert.match(waiting, /class="b small primary" data-act="openSession"/, 'filled where an approval waits');
+  assert.match(quick(list, sid(2)), /data-act="openSession"/);
+  assert.doesNotMatch(quick(list, sid(2)), /markSeen/, 'mark seen only on a finished session');
+  assert.match(quick(list, sid(3)), /data-act="openFolder"/, 'no Claude tab here: open its folder window');
+  assert.equal(quick(list, sid(4)), '', 'nothing for an ended session');
+  const opened = runBoard(sessions, { ...st, open: [sid(1)] }).els.list.innerHTML as string;
+  assert.equal(quick(opened, sid(1)), '', 'an open row has the full buttons under its chat instead');
+  assert.equal((opened.match(/data-act="markSeen"/g) ?? []).length, 1);
+  const split = runBoard(sessions, { ...st, layout: 'split' }, 1400).els.list.innerHTML as string;
+  assert.doesNotMatch(split, /class="quick"/, 'two columns: the buttons are in the right column');
+});
+
 test('9. first data: sessions already idle count as seen', () => {
   const t = Date.now();
   const { els } = runBoard([{ ...base, status: 'idle', statusSince: t - 60e3, conflicts: [] }], {});
