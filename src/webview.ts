@@ -121,7 +121,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
   #app.split li.sel > .row { background: var(--sel); }
   .mark { align-self: stretch; border-radius: 2px; background: var(--idle); opacity: .35; }
-  li.busy .mark { background: var(--work); opacity: 1; animation: breathe 2.4s ease-in-out infinite; }
+  li.busy .mark { background: var(--work); opacity: 1; animation: breathe 2.4s ease-in-out var(--ph, 0s) infinite; }
   li.dead .mark { background: var(--dead); opacity: .8; }
   li.waiting .mark, li.conf .mark { background: var(--wait); animation: none; opacity: 1; }
   li.bg .mark { background: var(--bgw); opacity: .8; }
@@ -139,6 +139,20 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   li.idle:not(.done):not(.bg):hover > .row .state,
   li.idle:not(.done):not(.bg):hover > .row .lane { opacity: 1; }
   @keyframes breathe { 50% { opacity: .45; } }
+  /* State motion. Every period divides 12 s and starts at --ph (set from the clock on each draw), so a redraw
+     of the list never restarts a loop. */
+  .busy .state .s::before, .busy > .dhead .s::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: -1px;
+    border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 1.2s linear var(--ph, 0s) infinite; }
+  li.waiting .mark { animation: callout 1.5s ease-out var(--ph, 0s) infinite; }
+  .waiting .state .s, .waiting > .dhead .s { animation: blink 1.5s ease-in-out var(--ph, 0s) infinite; }
+  li.done .name::after { animation: ping 3s ease-out var(--ph, 0s) infinite; }
+  li.bg .mark { background: linear-gradient(180deg, var(--bgw), color-mix(in srgb, var(--bgw) 25%, transparent), var(--bgw)); background-size: 100% 200%;
+    opacity: 1; animation: flow 3s linear var(--ph, 0s) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes callout { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--wait) 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 5px transparent; } }
+  @keyframes blink { 50% { opacity: .55; } }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--donec) 70%, transparent); } 40%, 100% { box-shadow: 0 0 0 5px transparent; } }
+  @keyframes flow { to { background-position: 0 200%; } }
 
   .main { min-width: 0; }
   .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
@@ -169,6 +183,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .done .state .s, .done > .dhead .s { color: var(--donec); }
   .dead .state .s, .dead > .dhead .s { color: var(--dead); }
   .state .t { color: var(--muted); font-size: 12px; }
+  .state { min-width: 0; }
+  .state > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line each: every row the same height; the full text is the tooltip */
   .tok { color: var(--muted); font-size: 11.5px; }
 
   .more { padding: 4px 12px 16px 22px; }
@@ -290,7 +306,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     .lane { display: none; }
     .seg:not(#seg-align) { display: none; }   /* the button side still matters in a narrow list */
   }
-  @media (prefers-reduced-motion: reduce) { li.busy .mark { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -548,7 +564,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
         (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +
       '</span>' +
       '<span class="lane"><span class="bars">' + bars(s.activity) + '</span><span class="axis"><span>' + L().axisFrom + '</span><span>' + L().axisNow + '</span></span></span>' +
-      '<span class="state"><div class="s">' + esc(st) + '</div><div class="t">' + esc(t) + '</div>' + (s.tokensToday ? '<div class="tok">' + esc(L().tokToday(num(tokTotal(s.tokensToday)))) + '</div>' : '') + '</span>' +
+      '<span class="state"><div class="s" title="' + esc(st) + '">' + esc(st) + '</div><div class="t" title="' + esc(t) + '">' + esc(t) + '</div>' + (s.tokensToday ? '<div class="tok">' + esc(L().tokToday(num(tokTotal(s.tokensToday)))) + '</div>' : '') + '</span>' +
     '</button>';
   }
 
@@ -779,6 +795,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   function draw() {
     chrome();
+    document.documentElement.style.setProperty('--ph', -(Date.now() % 12000) + 'ms'); // keeps state loops in step across redraws
     const now = data.now + (Date.now() - receivedAt);
     // First data: what is idle now counts as seen (only later finishes are "new").
     if (gotData && !state.seenInit) {
