@@ -19,8 +19,9 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
   const vars: Record<string, string> = {};
   const errors: unknown[] = [];
   const docListeners: Record<string, Array<(e?: unknown) => void>> = {};
+  const posted: any[] = [];
   const ctx = {
-    acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage() {} }),
+    acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage: (m: any) => posted.push(m) }),
     document: {
       getElementById: el, addEventListener: (t: string, f: any) => { (docListeners[t] ??= []).push(f); }, activeElement: null, querySelectorAll: () => [],
       documentElement: { attrs: vars, setAttribute(k: string, v: string) { vars['@' + k] = v; }, style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
@@ -38,7 +39,9 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
   }
   const fire = (t: string) => (docListeners[t] ?? []).forEach((f) => f({ target: { closest: () => null } }));
   const send = (next: unknown[]) => onMessage!({ data: { type: 'data', now: Date.now(), sessions: next } });
-  return { els, errors, html, vars, fire, send };
+  const raw = (m: object) => onMessage!({ data: { type: 'data', now: Date.now(), sessions, ...m } });
+  const click = (sel: string) => (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === sel ? {} : null) } }));
+  return { els, errors, html, vars, fire, send, raw, click, posted };
 }
 
 const sid = (n: number) => '00000000-0000-0000-0000-00000000000' + n;
@@ -269,6 +272,24 @@ test('15. button side: right by default, left on request (saved); the way in sit
   assert.match(l.html, /#app\.btnleft \.quick \.go, #app\.btnleft \.actions \[data-act="openSession"\] \{ order: -1; \}/);
   assert.match(r.html, /#app:not\(\.btnleft\) \.actions \[data-act="openSession"\] \{ order: 1; \}/);
   assert.match(r.html, /data-align="left"/);
+});
+
+test('16. notification and sound toggles: on by default, follow the data, a click flips one and tells the extension', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.els.notif.textContent, '🔔');
+  assert.equal(r.els.sound.textContent, '🔊');
+  assert.equal(r.els.sound.attrs['aria-pressed'], 'true');
+  r.raw({ sound: false, notify: false });
+  assert.equal(r.els.sound.textContent, '🔇', 'the settings from the extension win');
+  assert.equal(r.els.notif.textContent, '🔕');
+  assert.match(r.els.sound.attrs.title, /tắt/);
+  r.click('#sound');
+  assert.equal(r.els.sound.textContent, '🔊');
+  assert.equal(r.els.notif.textContent, '🔕', 'one toggle does not move the other');
+  r.click('#notif');
+  assert.equal(r.els.notif.textContent, '🔔');
+  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'sound' || m.type === 'notify')), JSON.stringify([{ type: 'sound', on: true }, { type: 'notify', on: true }]));
 });
 
 test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {

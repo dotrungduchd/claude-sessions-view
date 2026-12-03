@@ -1,3 +1,4 @@
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -244,6 +245,8 @@ class Board {
       now: Date.now(),
       lang: lang(),
       theme: theme(),
+      sound: soundOn(),
+      notify: toggle('notify'),
       sessions: views.map((s) => ({
         ...s,
         history: this.visible.has(s.sessionId) ? s.history : [],
@@ -260,6 +263,10 @@ class Board {
     if (m?.type === 'theme' && THEMES.includes(m.theme)) {
       await vscode.workspace.getConfiguration('claudeSessions').update('theme', m.theme, vscode.ConfigurationTarget.Global);
       return;
+    }
+    if ((m?.type === 'notify' || m?.type === 'sound') && typeof m.on === 'boolean') {
+      await setToggle(m.type, m.on);
+      return this.post(this.last); // redraw with the value in force (also when only kept in memory)
     }
     if (m?.type === 'lang' && (m.lang === 'vi' || m.lang === 'en')) {
       await vscode.workspace.getConfiguration('claudeSessions').update('language', m.lang, vscode.ConfigurationTarget.Global);
@@ -411,9 +418,41 @@ function startIn(subs: vscode.Disposable[], carried?: Carry): App {
   };
 }
 
+/**
+ * Toggles the board writes. The code reloads itself on install, but a setting new in package.json
+ * is only registered at the next window reload; until then a write fails ("not a registered
+ * configuration"), so the value is kept here for this window instead.
+ */
+const pendingToggles = new Map<string, boolean>();
+
+function toggle(key: 'sound' | 'notify'): boolean {
+  if (pendingToggles.has(key)) return pendingToggles.get(key)!;
+  return vscode.workspace.getConfiguration('claudeSessions').get<boolean>(key, true);
+}
+
+async function setToggle(key: 'sound' | 'notify', on: boolean): Promise<void> {
+  try {
+    await vscode.workspace.getConfiguration('claudeSessions').update(key, on, vscode.ConfigurationTarget.Global);
+    pendingToggles.delete(key);
+  } catch {
+    pendingToggles.set(key, on);
+  }
+}
+
+function soundOn(): boolean {
+  return toggle('sound');
+}
+
+/** A short system sound with a notification: finished and waiting sound different. macOS only; elsewhere silent. */
+function playSound(kind: NotifyEvent['kind']): void {
+  if (!soundOn() || process.platform !== 'darwin') return;
+  const file = `/System/Library/Sounds/${kind === 'waiting' ? 'Ping' : 'Glass'}.aiff`;
+  execFile('/usr/bin/afplay', [file], () => {}); // errors (no audio device) are not worth a message
+}
+
 function notifyEnabled(s: SessionView): boolean {
   const cfg = vscode.workspace.getConfiguration('claudeSessions');
-  if (!cfg.get<boolean>('notify', true)) return false;
+  if (!toggle('notify') && !soundOn()) return false; // both off: nothing to do
   const muted = cfg.get<string[]>('notifyMuted', []);
   return !muted.includes(s.sessionId) && !muted.includes(s.name);
 }
@@ -438,6 +477,8 @@ function notify(ev: NotifyEvent, collector: Collector): void {
   const here = canOpenTab(s);
   const fire = () => {
     if (!stillTrue(ev, collector) || !claimOnce(ev.key)) return;
+    playSound(ev.kind); // after the claim: one window plays it, not every open window
+    if (!toggle('notify')) return; // sound only
     const open = here ? T().openTab : T().openBoard;
     const mute = T().mute;
     const text =

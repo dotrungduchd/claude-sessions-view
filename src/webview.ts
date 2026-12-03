@@ -308,6 +308,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     <span class="seg" id="seg-lang" role="group" aria-label="Language / Ngôn ngữ">
       <button id="lang-vi" data-lang="vi">VI</button><button id="lang-en" data-lang="en">EN</button>
     </span>
+    <button class="b small tog" id="notif" aria-pressed="true"></button><button class="b small tog" id="sound" aria-pressed="true"></button>
     <span id="clock"></span>
     <button class="b small" id="reload"></button>
   </span>
@@ -328,6 +329,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const INITIAL_LANG = '${lang}';
   const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
   let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
+  let sound = true, notif = true; // the extension's claudeSessions.sound / .notify, sent with each data message
   const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460 }, vscode.getState() || {});
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
@@ -348,7 +350,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', alLeft: 'Nút trái', alRight: 'Nút phải',
-      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', filterLabel: 'Lọc theo trạng thái',
+      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', soundOn: 'Âm thanh đang bật: kêu khi session xong hoặc chờ bạn duyệt. Bấm để tắt', soundOff: 'Âm thanh đang tắt. Bấm để bật', notifOn: 'Thông báo Cursor đang bật: hiện khi session xong hoặc chờ bạn duyệt. Bấm để tắt', notifOff: 'Thông báo Cursor đang tắt. Bấm để bật', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
       ago: (x) => x + ' trước', million: ' tr', thousand: ' k', decimal: ',',
@@ -378,7 +380,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', alLeft: 'Buttons left', alRight: 'Buttons right',
-      reload: 'Reload', reloadTitle: 'Read again now', filterLabel: 'Filter by state',
+      reload: 'Reload', reloadTitle: 'Read again now', soundOn: 'Sound on: plays when a session finishes or waits for you. Click to turn off', soundOff: 'Sound off. Click to turn on', notifOn: 'Cursor notifications on: shown when a session finishes or waits for you. Click to turn off', notifOff: 'Cursor notifications off. Click to turn on', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
       ago: (x) => x + ' ago', million: 'M', thousand: 'k', decimal: '.',
@@ -754,6 +756,14 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('al-right').textContent = T.alRight;
     $('reload').textContent = T.reload;
     $('reload').setAttribute('title', T.reloadTitle);
+    $('notif').textContent = notif ? '🔔' : '🔕';
+    $('notif').setAttribute('aria-pressed', String(notif));
+    $('notif').setAttribute('title', notif ? T.notifOn : T.notifOff);
+    $('notif').setAttribute('aria-label', notif ? T.notifOn : T.notifOff);
+    $('sound').textContent = sound ? '🔊' : '🔇';
+    $('sound').setAttribute('aria-pressed', String(sound));
+    $('sound').setAttribute('title', sound ? T.soundOn : T.soundOff);
+    $('sound').setAttribute('aria-label', sound ? T.soundOn : T.soundOff);
     $('filters').setAttribute('aria-label', T.filterLabel);
     $('empty').textContent = T.empty;
     $('splitter').setAttribute('aria-label', T.splitter);
@@ -828,6 +838,18 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   }
 
   document.addEventListener('click', (e) => {
+    if (e.target.closest('#notif')) {
+      notif = !notif;
+      vscode.postMessage({ type: 'notify', on: notif });
+      render();
+      return;
+    }
+    if (e.target.closest('#sound')) {
+      sound = !sound;
+      vscode.postMessage({ type: 'sound', on: sound }); // kept in the settings, every window follows
+      render();
+      return;
+    }
     const lg = e.target.closest('[data-lang]');
     if (lg) {
       lang = lg.dataset.lang;
@@ -947,6 +969,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       data = m; receivedAt = Date.now(); gotData = true;
       if (m.lang === 'vi' || m.lang === 'en') lang = m.lang;
       if (THEMES.includes(m.theme)) theme = m.theme;
+      if (typeof m.sound === 'boolean') sound = m.sound;
+      if (typeof m.notify === 'boolean') notif = m.notify;
       $('err').hidden = true;
       render();
     } else if (m.type === 'error') {

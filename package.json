@@ -45,7 +45,12 @@
         "claudeSessions.notify": {
           "type": "boolean",
           "default": true,
-          "description": "Notify when a session finishes its work or may be waiting for your approval."
+          "description": "Show a Cursor notification when a session finishes its work or may be waiting for your approval (the bell on the board). The sound is a separate setting."
+        },
+        "claudeSessions.sound": {
+          "type": "boolean",
+          "default": true,
+          "description": "Play a sound with each notification (finished: Glass, waiting for you: Ping; macOS). Toggled by the speaker on the board; plays even with notifications off."
         },
         "claudeSessions.notifyMuted": {
           "type": "array",
