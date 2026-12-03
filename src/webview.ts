@@ -71,12 +71,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     color: var(--fg);
     font: 13px/1.5 var(--vscode-font-family);
   }
-  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; flex: none; }
-  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: nowrap; margin-bottom: 16px; flex: none; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -.01em; flex: none; }
   .summary { color: var(--muted); }
+  .opts.infop { white-space: normal; max-width: 320px; min-width: 0; font-size: 12.5px; line-height: 1.5; }
   .summary b { color: var(--work); font-weight: 600; }
   .summary .waitsum { color: var(--wait); font-weight: 600; }
-  .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tools { flex: none; margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tools { position: relative; }
   .opts { position: fixed; top: 48px; right: 8px; max-width: calc(100vw - 16px); box-sizing: border-box; z-index: 20; display: grid; grid-template-columns: 1fr; gap: 8px; min-width: 210px;
           padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #1e1e1e); background-color: var(--vscode-editorWidget-background, var(--bg, #1e1e1e));
@@ -96,7 +97,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .orow > .vol { margin-left: auto; }
   .orow > #clock { margin-right: auto; }
   @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
-  #optsbtn[aria-expanded="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
+  #optsbtn[aria-expanded="true"], #infobtn[aria-expanded="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
   .seg button { font: inherit; font-size: 12px; padding: 2px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
@@ -335,8 +336,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 <body>
 <header>
   <h1 id="h1"></h1>
-  <span class="summary" id="summary"></span>
   <span class="tools">
+    <button class="b small" id="infobtn" aria-expanded="false" aria-controls="infop" aria-haspopup="true">ℹ️</button>
+    <div id="infop" class="opts infop" hidden><span class="summary" id="summary"></span></div>
     <button class="b small" id="optsbtn" aria-expanded="false" aria-controls="opts" aria-haspopup="true"></button>
     <div id="opts" class="opts" hidden>
       <div class="evgrid" id="evgrid" role="group">
@@ -382,7 +384,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const okVol = (v) => typeof v === 'number' && v >= 0.1 && v <= 2;
   let volume = 1; // claudeSessions.soundVolume: afplay's -v, 1 = the system sound as is
   const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460 }, vscode.getState() || {});
-  state.opts = false; // the options panel opens on demand, never on load
+  state.opts = false; state.sum = false; // the panels open on demand, never on load
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
   const stepsOpen = new Set(state.steps);
@@ -401,7 +403,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const I18N = {
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', themeLabel: 'Giao diện',
-      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', alLeft: 'Nút trái', alRight: 'Nút phải',
+      themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
@@ -431,7 +433,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     },
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', themeLabel: 'Theme',
-      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', alLeft: 'Buttons left', alRight: 'Buttons right',
+      themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
@@ -807,7 +809,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('al-left').textContent = T.alLeft;
     $('al-right').textContent = T.alRight;
     $('opts').hidden = !state.opts;
+    $('infop').hidden = !state.sum;
     placeOpts();
+    $('infobtn').setAttribute('aria-expanded', String(!!state.sum));
+    $('infobtn').setAttribute('aria-label', T.info);
     $('optsbtn').textContent = '⚙️';
     $('optsbtn').setAttribute('aria-expanded', String(!!state.opts));
     $('optsbtn').setAttribute('title', state.opts ? T.optsHide : T.optsShow);
@@ -846,12 +851,14 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   /** The panel hangs under the gear, kept inside the window whatever the width. */
   function placeOpts() {
-    const p = $('opts'), b = $('optsbtn');
-    if (!state.opts || !p.style || !b.getBoundingClientRect) return;
-    const r = b.getBoundingClientRect();
-    if (typeof r.bottom !== 'number') return;
-    p.style.top = Math.round(r.bottom + 6) + 'px';
-    p.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    for (const [open, pid, bid] of [[state.opts, 'opts', 'optsbtn'], [state.sum, 'infop', 'infobtn']]) {
+      const p = $(pid), b = $(bid);
+      if (!open || !p.style || !b.getBoundingClientRect) continue;
+      const r = b.getBoundingClientRect();
+      if (typeof r.bottom !== 'number') continue;
+      p.style.top = Math.round(r.bottom + 6) + 'px';
+      p.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    }
   }
   window.addEventListener('resize', () => placeOpts());
 
@@ -885,6 +892,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     setHtml($('summary'), list.length
       ? L().summary({ total: all.length, waiting: n('waiting'), busy: n('busy'), idle: n('idle'), dead: n('dead'), unknown: n('unknown'), tok: tokDay ? esc(num(tokDay)) : '' })
       : '');
+    const sum = $('summary').innerHTML.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    $('infobtn').setAttribute('title', sum || L().info); // hover shows the summary; a click pins it
     $('clock').textContent = clock(data.now); // small and faint; the words go in the tooltip
     $('clock').setAttribute('title', L().readAt(clock(data.now)));
     $('empty').hidden = all.length > 0;
@@ -918,12 +927,19 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   }
 
   document.addEventListener('click', (e) => {
-    if (e.target.closest('#optsbtn')) {
-      state.opts = !state.opts;
+    if (e.target.closest('#infobtn')) {
+      state.sum = !state.sum;
+      state.opts = false;
       render();
       return;
     }
-    if (state.opts && !e.target.closest('#opts')) { state.opts = false; render(); } // a click outside closes the panel
+    if (e.target.closest('#optsbtn')) {
+      state.opts = !state.opts;
+      state.sum = false;
+      render();
+      return;
+    }
+    if ((state.opts || state.sum) && !e.target.closest('#opts') && !e.target.closest('#infop')) { state.opts = state.sum = false; render(); } // a click outside closes the panels
     const lg = e.target.closest('[data-lang]');
     if (lg) {
       lang = lg.dataset.lang;
@@ -982,7 +998,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   // Two columns: up / down move the selection.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.opts) { state.opts = false; render(); $('optsbtn').focus && $('optsbtn').focus(); return; }
+    if (e.key === 'Escape' && (state.opts || state.sum)) { const b = state.opts ? 'optsbtn' : 'infobtn'; state.opts = state.sum = false; render(); $(b).focus && $(b).focus(); return; }
     if (layout() !== 'split' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
     const row = e.target.closest && e.target.closest('.row');
     if (!row) return;

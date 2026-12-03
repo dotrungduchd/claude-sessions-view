@@ -334,6 +334,22 @@ test('18. every option sits in the gear panel: closed on load, the gear or a cli
   assert.equal(runBoard(all, { opts: true }).els.opts.hidden, true, 'never open on load');
 });
 
+test('19. the summary sits behind the info button: hover title, a click opens it, the gear closes it', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.els.infop.hidden, true);
+  assert.match(r.els.infobtn.attrs.title, /chờ bạn duyệt/, 'the summary as plain text on hover');
+  assert.doesNotMatch(r.els.infobtn.attrs.title, /</);
+  r.click('#infobtn');
+  assert.equal(r.els.infop.hidden, false);
+  assert.equal(r.els.infobtn.attrs['aria-expanded'], 'true');
+  r.click('#optsbtn');
+  assert.equal(r.els.infop.hidden, true, 'one panel at a time');
+  assert.equal(r.els.opts.hidden, false);
+  r.click('#elsewhere');
+  assert.equal(r.els.opts.hidden, true);
+});
+
 test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {
   const t = Date.now();
   const s = { ...base, status: 'waiting', waitingFor: 'permission prompt', statusSince: t - 60e3,
