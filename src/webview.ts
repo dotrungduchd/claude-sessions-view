@@ -330,6 +330,15 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     .row { grid-template-columns: 4px minmax(0, 1fr) 110px; }
     .lane { display: none; }
   }
+  /* Waiting for the person: the loudest row. A yellow outline, the background swells and fades, the state
+     is a yellow badge that brightens softly — seen at a glance from across the screen. */
+  li.waiting > .row, li.waiting > .quick { animation: wantyou 2.4s ease-in-out var(--ph, 0s) infinite; }
+  li.waiting { outline: 1px solid color-mix(in srgb, var(--wait) 35%, transparent); outline-offset: -1px; } /* around the row and its buttons */
+  li.waiting .state .s, .waiting > .dhead .s { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis;
+    padding: 1px 9px; border-radius: 10px; background: color-mix(in srgb, var(--wait) 85%, var(--bg)); color: var(--bg); animation: badge 2.4s ease-in-out var(--ph, 0s) infinite; }
+  li.waiting .state > div.s { overflow: hidden; }
+  @keyframes wantyou { 0%, 100% { background: color-mix(in srgb, var(--wait) 7%, transparent); } 50% { background: color-mix(in srgb, var(--wait) 14%, transparent); } }
+  @keyframes badge { 50% { filter: brightness(1.12); } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
 </head>
