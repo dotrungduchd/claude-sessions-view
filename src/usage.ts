@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { dayKey } from './sessions';
+import { privateDir } from './tabs';
 
 /** Days kept (and the longest window shown). */
 export const KEEP_DAYS = 30;
@@ -29,7 +30,7 @@ export interface UsageTotals { today: number; week: number; month: number; at: n
 
 /** One cache per Claude directory (windows set to another directory keep their own), in a folder only this user can open. */
 export const cachePath = (claudeDir: string) =>
-  path.join(os.tmpdir(), 'claude-sessions-view-' + (process.getuid?.() ?? 'u'), 'usage-v1-' + crypto.createHash('sha1').update(path.resolve(claudeDir)).digest('hex').slice(0, 12) + '.json');
+  path.join(privateDir(), 'usage-v1-' + crypto.createHash('sha1').update(path.resolve(claudeDir)).digest('hex').slice(0, 12) + '.json');
 
 const okEntry = (f: any): f is FileUsage =>
   f && typeof f === 'object' && Number.isFinite(f.off) && f.off >= 0 && f.days && typeof f.days === 'object' && !Array.isArray(f.days) &&

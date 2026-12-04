@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { collect, SessionView, TranscriptReader } from './sessions';
 import { boardHtml } from './webview';
 import { cachePath, loadCache, saveCache, scan, totals, UsageTotals } from './usage';
+import { EDITOR_ENTRYPOINT, HEARTBEAT_MS, placeSessions, readWindows, tabsDir, WindowTabs, writePrivate } from './tabs';
 import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
 
 const VIEW_TYPE = 'claudeSessions.board';
@@ -13,7 +14,6 @@ const VIEW_TYPE = 'claudeSessions.board';
 const MEDIA = vscode.Uri.file(path.join(__dirname, '..', '..', 'media'));
 const CLAUDE_OPEN_SESSION = 'claude-vscode.editor.open';
 /** Sessions started from the Claude editor extension; only those can be shown in a Claude tab. */
-const EDITOR_ENTRYPOINT = 'claude-vscode';
 const JOB_ENTRYPOINT = 'sdk-cli';      // claude -p from a script or a scheduled job
 
 function claudeDir(): string {
@@ -242,6 +242,8 @@ class Board {
       panel.onDidDispose(() => this.dispose()),
       collector.on((v) => this.post(v)),
     );
+    this.disposables.push({ dispose: () => this.unwatchTabs() });
+    this.watchTabs();
   }
 
   /** Tokens over 1 / 7 / 30 days from every transcript; read again at most once a minute while the board is shown. */
@@ -274,10 +276,35 @@ class Board {
     })();
   }
 
+  /** Another window's tab or focus changed: show it now, not at the next read. Re-armed on the next post if it fails. */
+  private tabWatch: fs.FSWatcher | undefined;
+  private tabTimer: NodeJS.Timeout | undefined;
+  private watchTabs(): void {
+    if (this.tabWatch || this.closed) return;
+    try {
+      fs.mkdirSync(tabsDir(), { recursive: true, mode: 0o700 });
+      const w = fs.watch(tabsDir(), () => {
+        if (!this.tabTimer) this.tabTimer = setTimeout(() => { this.tabTimer = undefined; this.post(this.last); }, 200);
+      });
+      w.on('error', () => this.unwatchTabs()); // folder removed: no crash, a fresh watch on the next post
+      this.tabWatch = w;
+    } catch (e) {
+      log?.warn(`[tabs] ${e instanceof Error ? e.message : e}`);
+    }
+  }
+  private unwatchTabs(): void {
+    this.tabWatch?.close();
+    this.tabWatch = undefined;
+    if (this.tabTimer) clearTimeout(this.tabTimer);
+    this.tabTimer = undefined;
+  }
+
   private post(views: SessionView[]): void {
     this.last = views;
     if (!this.panel.visible) return;
     this.refreshUsage();
+    if (!this.tabWatch || !fs.existsSync(tabsDir())) { this.unwatchTabs(); this.watchTabs(); } // a watch on a removed folder goes silent
+    const screen = placeSessions(views, readWindows(), realLower);
     void this.panel.webview.postMessage({
       type: 'data',
       now: Date.now(),
@@ -288,6 +315,7 @@ class Board {
       usage: this.usage,
       sessions: views.map((s) => ({
         ...s,
+        screen: screen.get(s.sessionId),
         history: this.visible.has(s.sessionId) ? s.history : [],
         historyCount: s.history.length,
         here: inThisWindow(s.cwd),
@@ -412,10 +440,64 @@ async function timed(what: string, s: SessionView, f: () => Promise<void>): Prom
   (ms > 1500 ? log?.warn : log?.info)?.call(log, `[open] ${what} "${s.name}" took ${ms} ms`);
 }
 
+const CLAUDE_TAB = /claudeVSCodePanel$/;
+
+/**
+ * Tell the board (in whichever window it is) which Claude tabs this window shows, and which one was focused
+ * last. Written on every tab or window-focus change.
+ */
+function publishTabs(subs: vscode.Disposable[]): void {
+  const file = path.join(tabsDir(), 'tabs-' + process.pid + '.json');
+  let focusLabel: string | undefined;
+  let focusAt: number | undefined;
+  try { // new code after a reinstall: keep this window's last focus from the file the old code wrote
+    const prev = JSON.parse(fs.readFileSync(file, 'utf8')) as WindowTabs;
+    if (prev.pid === process.pid) ({ focusLabel, focusAt } = prev);
+  } catch {
+    /* none yet */
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const write = () => {
+    timer = undefined;
+    const tabs: WindowTabs['tabs'] = [];
+    for (const g of vscode.window.tabGroups.all) {
+      for (const t of g.tabs) {
+        if (!(t.input instanceof vscode.TabInputWebview) || !CLAUDE_TAB.test(t.input.viewType)) continue;
+        tabs.push({ label: t.label, visible: t.isActive });
+        if (t.isActive && g.isActive && vscode.window.state.focused) {
+          focusLabel = t.label;
+          focusAt = Date.now();
+        }
+      }
+    }
+    const w: WindowTabs = { pid: process.pid, at: Date.now(), folders: windowFolders(), tabs, focusLabel, focusAt };
+    try {
+      writePrivate(file, JSON.stringify(w));
+    } catch (e) {
+      log?.warn(`[tabs] ${e instanceof Error ? e.message : e}`);
+    }
+  };
+  const soon = () => {
+    if (!timer) timer = setTimeout(write, 150); // a burst of tab events: one write
+  };
+  subs.push(
+    vscode.window.tabGroups.onDidChangeTabs(soon),
+    vscode.window.tabGroups.onDidChangeTabGroups(soon),
+    vscode.window.onDidChangeWindowState(soon),
+    vscode.workspace.onDidChangeWorkspaceFolders(soon),
+    (() => { const h = setInterval(soon, HEARTBEAT_MS); return { dispose: () => clearInterval(h) }; })(), // a heartbeat: the board drops files that stop being rewritten
+    // Not removed here: new code starts before the old one stops and has already written the same file.
+    // A closed window's file goes when the board sees its process is gone.
+    { dispose: () => { if (timer) clearTimeout(timer); } },
+  );
+  write();
+}
+
 function startIn(subs: vscode.Disposable[], carried?: Carry): App {
   const ctx = { subscriptions: subs };
   log = vscode.window.createOutputChannel('Claude Sessions', { log: true });
   subs.push(log);
+  publishTabs(subs);
   const collector = new Collector();
   ctx.subscriptions.push(collector);
 

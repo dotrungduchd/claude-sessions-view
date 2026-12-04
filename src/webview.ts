@@ -194,9 +194,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Working sessions stand out; plain idle ones step back (clear again on hover or when selected). */
   li.busy > .row, li.busy > .quick { background: color-mix(in srgb, var(--work) 7%, transparent); }
   li.bg > .row, li.bg > .quick { background: color-mix(in srgb, var(--bgw) 5%, transparent); }
-  li.idle:not(.done):not(.bg):not(.sel) > .row .main,
-  li.idle:not(.done):not(.bg):not(.sel) > .row .state,
-  li.idle:not(.done):not(.bg):not(.sel) > .row .lane { opacity: .55; transition: opacity .15s; }
+  li.idle:not(.done):not(.bg):not(.sel):not(.scr-focus) > .row .main,
+  li.idle:not(.done):not(.bg):not(.sel):not(.scr-focus) > .row .state,
+  li.idle:not(.done):not(.bg):not(.sel):not(.scr-focus) > .row .lane { opacity: .55; transition: opacity .15s; }
   li.idle:not(.done):not(.bg):hover > .row .main,
   li.idle:not(.done):not(.bg):hover > .row .state,
   li.idle:not(.done):not(.bg):hover > .row .lane { opacity: 1; }
@@ -220,6 +220,14 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
   .title .pb + .pb { margin-left: -6px; }
   .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* On screen: the editor's focus colour (no state uses it). Viewing: a ring and a pill; shown elsewhere: a faint eye. */
+  .scr { display: inline-flex; align-items: center; gap: 4px; flex: none; align-self: center; color: var(--muted); font-size: 11px; line-height: 18px; }
+  .scr svg { width: 14px; height: 14px; }
+  /* --view: the "viewing" colour. Our themes: their (vivid) focus colour; auto: a bright blue, Cursor's own focus border is too dim. */
+  :root { --view: var(--focus); }
+  :root[data-theme="auto"] { --view: #3ea6ff; }
+  :root[data-theme="auto"] body.vscode-light { --view: #0b63ce; }
+  .scr.v { color: color-mix(in srgb, var(--view) 75%, var(--muted)); }
   .jobtag { font-family: var(--mono); font-size: 10.5px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--muted); border-radius: 3px; color: var(--muted); }
   .proj { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
   /* Project badge: the project's initials in its own colour, the same in every row and window. No red: red means an error. */
@@ -416,6 +424,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
      is a yellow badge that brightens softly — seen at a glance from across the screen. */
   li.waiting > .row, li.waiting > .quick { animation: wantyou 2.4s ease-in-out var(--ph, 0s) infinite; }
   li.waiting { outline: 1px solid color-mix(in srgb, var(--wait) 35%, transparent); outline-offset: -1px; } /* around the row and its buttons */
+  /* The session being viewed: a bright ring with a glow and a light tint; wins over the waiting outline. */
+  li.scr-focus.scr-focus { outline: 2px solid var(--view); outline-offset: -2px; border-radius: 2px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--view) 22%, transparent), 0 0 18px color-mix(in srgb, var(--view) 30%, transparent); position: relative; z-index: 1; }
+  li.scr-focus > .row, li.scr-focus > .quick { background-image: linear-gradient(color-mix(in srgb, var(--view) 8%, transparent), color-mix(in srgb, var(--view) 8%, transparent)); }
   li.waiting .state .s, .waiting > .dhead .s { display: inline-block; max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis;
     padding: 1px 9px; border-radius: 10px; background: color-mix(in srgb, var(--wait) 85%, var(--bg)); color: var(--bg); animation: badge 2.4s ease-in-out var(--ph, 0s) infinite; }
   li.waiting .state > div.s { overflow: hidden; }
@@ -506,7 +518,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       waiting: 'Chờ bạn duyệt', running: 'Đang chạy lệnh', busy: 'Đang làm', done: 'Mới xong', doneSub: (c) => 'lúc ' + c + ', chưa xem',
       idleBg: 'Rảnh, việc nền đang chạy', idle: 'Rảnh', idleSub: (a) => 'từ ' + a + ' trước', dead: 'Đã tắt', deadSub: (p) => 'tiến trình ' + p + ' không còn', unknown: 'Không rõ',
       fAll: 'Tất cả', fWaiting: 'Chờ duyệt', fDone: 'Mới xong', fBusy: 'Đang làm', fBg: 'Việc nền đang chạy', fIdle: 'Rảnh', fDead: 'Đã tắt',
-      bar: (n, a, b) => n + ' lượt, ' + a + '–' + b + ' phút trước', noPrompt: 'chưa có câu hỏi', jobTag: 'job', jobTip: 'Chạy nền bằng claude -p (script, job hẹn giờ): không có tab Claude', jobPrompt: 'job chạy nền, không có câu hỏi gõ tay',
+      bar: (n, a, b) => n + ' lượt, ' + a + '–' + b + ' phút trước', noPrompt: 'chưa có câu hỏi', scrVisTip: 'Đang mở trên màn hình', jobTag: 'job', jobTip: 'Chạy nền bằng claude -p (script, job hẹn giờ): không có tab Claude', jobPrompt: 'job chạy nền, không có câu hỏi gõ tay',
       conflict: (who, file, more) => 'Cùng sửa với ' + who + ': ' + file + (more ? ' và ' + more + ' file khác' : ''),
       axisNow: 'bây giờ', tokToday: (n) => n + ' token hôm nay',
       loadingHist: (n) => 'Đang tải ' + n + ' lượt trước…', histCap: 'Giữ 30 lượt gần nhất trong phần hội thoại đã đọc. Muốn xem cũ hơn: Mở file hội thoại.',
@@ -537,7 +549,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       waiting: 'Waiting for you', running: 'Running a command', busy: 'Working', done: 'Just finished', doneSub: (c) => 'at ' + c + ', not seen yet',
       idleBg: 'Idle, background work running', idle: 'Idle', idleSub: (a) => 'for ' + a, dead: 'Ended', deadSub: (p) => 'process ' + p + ' is gone', unknown: 'Unknown',
       fAll: 'All', fWaiting: 'Waiting', fDone: 'Just finished', fBusy: 'Working', fBg: 'Background work running', fIdle: 'Idle', fDead: 'Ended',
-      bar: (n, a, b) => n + (n === 1 ? ' entry, ' : ' entries, ') + a + '–' + b + ' min ago', noPrompt: 'no question yet', jobTag: 'job', jobTip: 'Started by claude -p (a script or scheduled job): it has no Claude tab', jobPrompt: 'background job, no typed question',
+      bar: (n, a, b) => n + (n === 1 ? ' entry, ' : ' entries, ') + a + '–' + b + ' min ago', noPrompt: 'no question yet', scrVisTip: 'Open on screen', jobTag: 'job', jobTip: 'Started by claude -p (a script or scheduled job): it has no Claude tab', jobPrompt: 'background job, no typed question',
       conflict: (who, file, more) => 'Also edited by ' + who + ': ' + file + (more ? ' and ' + more + ' more' : ''),
       axisNow: 'now', tokToday: (n) => n + ' tokens today',
       loadingHist: (n) => 'Loading ' + n + ' earlier exchanges…', histCap: 'Keeping the last 30 exchanges of the part read. For older ones: Open transcript.',
@@ -674,7 +686,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? (s.background ? 'bg' : 'idle') : s.status === 'dead' ? 'dead' : 'idle'); // unknown (one unreadable read) is not "ended"
   /** Order: what needs the person first (waiting, just finished), then work in progress, then the rest. */
   const rank = (s) => ({ waiting: 0, done: 1, busy: 2, bg: 3, idle: s.status === 'unknown' ? 5 : 4, dead: 6 })[group(s)];
-  const cls = (s) => s.status + (isDone(s) ? ' done' : '') + (s.status === 'idle' && s.background ? ' bg' : '') + (s.conflicts && s.conflicts.length ? ' conf' : '');
+  const cls = (s) => s.status + (s.screen === 'focus' ? ' scr-focus' : s.screen === 'visible' ? ' scr-vis' : '') + (isDone(s) ? ' done' : '') + (s.status === 'idle' && s.background ? ' bg' : '') + (s.conflicts && s.conflicts.length ? ' conf' : '');
   const FILTERS = () => [['all', L().fAll], ['waiting', L().fWaiting], ['done', L().fDone], ['busy', L().fBusy], ['bg', L().fBg], ['idle', L().fIdle], ['dead', L().fDead]];
 
   /** The column chart: one column per 15 minutes, taller when busier (classes h1..h10: the CSP allows no inline styles). */
@@ -724,6 +736,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     return '<span class="buddy b-' + k + '" aria-hidden="true">' + BUDDY[k] + (k === 'idle' ? '<i>z</i><i>z</i>' : '') + '</span>';
   }
 
+  /** On screen in some window: a small eye. The session being viewed has only its ring (a label would push the name out). */
+  const EYE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"></path><circle cx="8" cy="8" r="2"></circle></svg>';
+  function screenMark(s) {
+    if (s.screen === 'visible') return '<span class="scr v" title="' + esc(L().scrVisTip) + '" aria-label="' + esc(L().scrVisTip) + '">' + EYE + '</span>';
+    return '';
+  }
+
   /** Repository badge: initials of the repo's words ("ass-api" → AA), a colour from its name. */
   function badge(project) {
     const p = String(project || '?');
@@ -764,7 +783,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       '<span class="mark"></span>' +
       '<span class="main">' +
         // Badges: the repositories whose code the session changed (not the folder it was opened in); none before any edit.
-        '<span class="title">' + (state.cute ? buddy(s) : '') + (s.repos || []).map(badge).join('') + '<span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
+        '<span class="title">' + (state.cute ? buddy(s) : '') + (s.repos || []).map(badge).join('') + '<span class="name">' + esc(s.name) + '</span>' + screenMark(s) + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
         (s.lastPrompt ? '<div class="prompt">' + esc(s.lastPrompt) + '</div>' : '<div class="action">' + (s.job ? L().jobPrompt : L().noPrompt) + '</div>') +
         (s.lastAction ? '<div class="action">' + (s.lastActionReply ? L().replyPrefix : '') + esc(s.lastAction) + (s.lastActionAt ? ', ' + esc(L().ago(ago(s.lastActionAt, now))) : '') + '</div>' : '') +
         (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +

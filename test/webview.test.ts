@@ -523,3 +523,16 @@ test('24. tokens over today / 7 / 30 days sit under the summary; a note while th
   assert.doesNotMatch(r.els.summary.innerHTML, /Hôm nay/, 'today once, in the table');
   assert.match(r.els.infobtn.attrs.title, /30 ngày: 10,3 tỷ/, 'the hover shows them too');
 });
+
+test('25. on screen: the session being viewed gets a ring (no label next to its name), one shown elsewhere an eye; others nothing', () => {
+  const r = runBoard([{ ...base, screen: 'focus' }, { ...base, sessionId: sid(2), screen: 'visible' }, { ...base, sessionId: sid(3) }], {});
+  assert.deepEqual(r.errors, []);
+  const h: string = r.els.list.innerHTML;
+  assert.match(h, /<li class="busy scr-focus[^"]*" data-id="[^"]*1"/);
+  assert.match(h, /<li class="busy scr-vis[^"]*" data-id="[^"]*2"/);
+  assert.match(h, /<span class="scr v" title="Đang mở trên màn hình"/);
+  assert.equal((h.match(/class="scr /g) || []).length, 1, 'only the eye: the viewed session has no label, the third nothing');
+  assert.match(r.html, /li\.scr-focus\.scr-focus \{ outline/, 'the ring outranks the waiting outline');
+  assert.match(r.html, /:not\(\.scr-focus\) > \.row \.main/, 'an idle session being viewed is not dimmed');
+});
+
