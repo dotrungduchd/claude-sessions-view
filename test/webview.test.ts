@@ -509,3 +509,17 @@ test('13. a button being pressed is not redrawn under the pointer (one click is 
   send([{ ...base, name: 'again' }]);
   assert.match(els.list.innerHTML, /again/, 'a cancelled press does not keep holding');
 });
+
+test('24. tokens over today / 7 / 30 days sit under the summary; a note while they are counted', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.match(r.els.usage.innerHTML, /Đang tính token 7 và 30 ngày/, 'before the first count');
+  assert.match(r.els.summary.innerHTML, /Hôm nay .* token/, 'the live sessions\' today in the meantime');
+  r.raw({ usage: { today: 272.8e6, week: 3.42e9, month: 10.25e9, at: Date.now() } });
+  const u: string = r.els.usage.innerHTML;
+  assert.match(u, /<span class="ul">Hôm nay<\/span><span class="uv">272,8 tr<\/span>/);
+  assert.match(u, /<span class="ul">7 ngày<\/span><span class="uv">3,42 tỷ<\/span>/);
+  assert.match(u, /<span class="ul">30 ngày<\/span><span class="uv">10,3 tỷ<\/span>/);
+  assert.doesNotMatch(r.els.summary.innerHTML, /Hôm nay/, 'today once, in the table');
+  assert.match(r.els.infobtn.attrs.title, /30 ngày: 10,3 tỷ/, 'the hover shows them too');
+});

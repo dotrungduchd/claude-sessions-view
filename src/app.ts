@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { collect, SessionView, TranscriptReader } from './sessions';
 import { boardHtml } from './webview';
+import { cachePath, loadCache, saveCache, scan, totals, UsageTotals } from './usage';
 import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
 
 const VIEW_TYPE = 'claudeSessions.board';
@@ -243,9 +244,40 @@ class Board {
     );
   }
 
+  /** Tokens over 1 / 7 / 30 days from every transcript; read again at most once a minute while the board is shown. */
+  private usage: UsageTotals | undefined;
+  private scanning = false;
+  private closed = false;
+  /** Last attempt, success or not: a failing scan is retried once a minute, not on every refresh. */
+  private triedAt = 0;
+  private refreshUsage(): void {
+    if (this.scanning || this.closed || Date.now() - this.triedAt < 60e3) return;
+    this.scanning = true;
+    this.triedAt = Date.now();
+    void (async () => {
+      const t = Date.now();
+      try {
+        const dir = claudeDir();
+        const file = cachePath(dir);
+        const cache = loadCache(file); // shared by the windows: what another one read is not read again
+        const changed = await scan(cache, dir, Date.now(), () => this.closed);
+        if (changed) saveCache(cache, file); // also when the board closed part-way: the next open goes on from there
+        if (this.closed) return;
+        this.usage = totals(cache, Date.now());
+        if (Date.now() - t > 2000) log?.info(`[usage] read ${Object.keys(cache.files).length} transcripts in ${Date.now() - t} ms`);
+        this.post(this.last);
+      } catch (e) {
+        log?.warn(`[usage] ${e instanceof Error ? e.message : e}`);
+      } finally {
+        this.scanning = false;
+      }
+    })();
+  }
+
   private post(views: SessionView[]): void {
     this.last = views;
     if (!this.panel.visible) return;
+    this.refreshUsage();
     void this.panel.webview.postMessage({
       type: 'data',
       now: Date.now(),
@@ -253,6 +285,7 @@ class Board {
       theme: theme(),
       events: eventChoices(),
       volume: soundVolume(),
+      usage: this.usage,
       sessions: views.map((s) => ({
         ...s,
         history: this.visible.has(s.sessionId) ? s.history : [],
@@ -334,6 +367,7 @@ class Board {
   }
 
   private dispose(): void {
+    this.closed = true; // a scan under way stops at its next chunk
     this.disposables.forEach((d) => d.dispose());
     this.disposables = [];
     if (Board.current === this) Board.current = undefined;

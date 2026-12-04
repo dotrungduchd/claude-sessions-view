@@ -127,6 +127,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .ib:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
   .ib:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
   .ib[aria-expanded="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); border-color: var(--line); }
+  /* Tokens over 1 / 7 / 30 days, under the summary. */
+  .usage { display: grid; grid-template-columns: auto auto; gap: 2px 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .usage:empty { display: none; }
+  .usage .uh { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+  .usage .ul { color: var(--muted); }
+  .usage .uv { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--fg); }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
   .seg button { font: inherit; font-size: 12px; padding: 2px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
@@ -423,7 +429,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   <h1 id="h1"></h1>
   <span class="tools">
     <button class="ib" id="infobtn" aria-expanded="false" aria-controls="infop" aria-haspopup="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"></circle><path d="M8 7.25v4"></path><circle cx="8" cy="4.9" r=".55" fill="currentColor" stroke="none"></circle></svg></button>
-    <div id="infop" class="opts infop" hidden><span class="summary" id="summary"></span></div>
+    <div id="infop" class="opts infop" hidden><span class="summary" id="summary"></span><div class="usage" id="usage"></div></div>
     <button class="ib" id="optsbtn" aria-expanded="false" aria-controls="opts" aria-haspopup="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h5.5M11.5 4.5h2M2.5 11.5h2M8 11.5h5.5"></path><circle cx="9.75" cy="4.5" r="1.75"></circle><circle cx="6.25" cy="11.5" r="1.75"></circle></svg></button>
     <div id="opts" class="opts" hidden>
       <div class="evgrid" id="evgrid" role="group">
@@ -494,7 +500,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
-      ago: (x) => x + ' trước', million: ' tr', thousand: ' k', decimal: ',',
+      ago: (x) => x + ' trước', million: ' tr', billion: ' tỷ', thousand: ' k', decimal: ',',
       agents: (n) => n + ' agent', shells: (n) => n + ' lệnh nền',
       waitPermission: 'xin quyền chạy lệnh', waitAsking: 'đang hỏi bạn',
       waiting: 'Chờ bạn duyệt', running: 'Đang chạy lệnh', busy: 'Đang làm', done: 'Mới xong', doneSub: (c) => 'lúc ' + c + ', chưa xem',
@@ -516,6 +522,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       summary: (c) => c.total + ' session: ' + (c.waiting ? '<span class="waitsum">' + c.waiting + ' chờ bạn duyệt</span>, ' : '') +
         (c.busy ? '<b>' + c.busy + ' đang làm</b>, ' : '0 đang làm, ') + c.idle + ' rảnh' + (c.dead ? ', ' + c.dead + ' đã tắt' : '') + (c.unknown ? ', ' + c.unknown + ' không rõ' : '') +
         (c.tok ? '. Hôm nay ' + c.tok + ' token' : ''),
+      usageHead: 'Token đã dùng (mọi session, kể cả đã tắt)', usageRows: ['Hôm nay', '7 ngày', '30 ngày'], usageWait: 'Đang tính token 7 và 30 ngày…',
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
@@ -524,7 +531,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
-      ago: (x) => x + ' ago', million: 'M', thousand: 'k', decimal: '.',
+      ago: (x) => x + ' ago', million: 'M', billion: 'B', thousand: 'k', decimal: '.',
       agents: (n) => n + (n === 1 ? ' agent' : ' agents'), shells: (n) => n + (n === 1 ? ' background command' : ' background commands'),
       waitPermission: 'permission to run a tool', waitAsking: 'asking you',
       waiting: 'Waiting for you', running: 'Running a command', busy: 'Working', done: 'Just finished', doneSub: (c) => 'at ' + c + ', not seen yet',
@@ -546,6 +553,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       summary: (c) => c.total + (c.total === 1 ? ' session: ' : ' sessions: ') + (c.waiting ? '<span class="waitsum">' + c.waiting + ' waiting for you</span>, ' : '') +
         (c.busy ? '<b>' + c.busy + ' working</b>, ' : '0 working, ') + c.idle + ' idle' + (c.dead ? ', ' + c.dead + ' ended' : '') + (c.unknown ? ', ' + c.unknown + ' unknown' : '') +
         (c.tok ? '. Today ' + c.tok + ' tokens' : ''),
+      usageHead: 'Tokens used (every session, ended ones too)', usageRows: ['Today', '7 days', '30 days'], usageWait: 'Counting the 7- and 30-day tokens…',
       readAt: (c) => 'read at ' + c, nosel: 'Pick a session on the left.', readErr: (m) => 'Could not read the state: ' + m,
     },
   };
@@ -633,6 +641,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB';
   }
   function num(n) {
+    if (n >= 1e9) return (n / 1e9).toFixed(n >= 1e10 ? 1 : 2).replace('.', L().decimal) + L().billion;
     if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', L().decimal) + L().million;
     if (n >= 1e3) return Math.round(n / 1e3) + L().thousand;
     return String(n);
@@ -1068,9 +1077,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const n = (st) => all.filter((s) => s.status === st).length;
     const tokDay = all.reduce((a, s) => a + (s.status !== 'dead' && s.tokensToday ? tokTotal(s.tokensToday) : 0), 0);
     setHtml($('summary'), list.length
-      ? L().summary({ total: all.length, waiting: n('waiting'), busy: n('busy'), idle: n('idle'), dead: n('dead'), unknown: n('unknown'), tok: tokDay ? esc(num(tokDay)) : '' })
+      ? L().summary({ total: all.length, waiting: n('waiting'), busy: n('busy'), idle: n('idle'), dead: n('dead'), unknown: n('unknown'), tok: tokDay && !data.usage ? esc(num(tokDay)) : '' })
       : '');
-    const sum = $('summary').innerHTML.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    const u = data.usage;
+    setHtml($('usage'), u && typeof u.month === 'number'
+      ? '<span class="uh">' + L().usageHead + '</span>' + [u.today, u.week, u.month].map((v, i) => '<span class="ul">' + L().usageRows[i] + '</span><span class="uv">' + esc(num(v)) + '</span>').join('')
+      : list.length ? '<span class="uh">' + L().usageWait + '</span>' : '');
+    const sum = ($('summary').innerHTML + (u && typeof u.month === 'number' ? '\\n' + L().usageRows.map((r, i) => r + ': ' + num([u.today, u.week, u.month][i])).join(', ') : '')).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
     $('infobtn').setAttribute('title', sum || L().info); // hover shows the summary; a click pins it
     $('clock').textContent = clock(data.now); // small and faint; the words go in the tooltip
     $('clock').setAttribute('title', L().readAt(clock(data.now)));
