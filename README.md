@@ -14,6 +14,7 @@ If you keep several Claude Code sessions open across windows and projects, the b
 - [How it works](#how-it-works)
 - [Limits](#limits)
 - [Develop](#develop)
+- [Credits](#credits)
 - [License](#license)
 
 ## What it shows
@@ -32,7 +33,10 @@ If you keep several Claude Code sessions open across windows and projects, the b
   - Background work: a violet bar with a light running along it.
   - Idle: grey and still.
   - The motion stops when the system asks for reduced motion.
-- **Priority order**: sessions that need you come first, then the ones that just finished, then the ones that are working.
+- **Grouped by what they need from you**: *Needs you*, *Just finished*, *Running*, *Idle* and *Ended*, in that order, each under a heading with a count. Click a heading to fold its group into one line of names. A session that moves to another group flashes once.
+- **Activity over the last 6 hours** as a column chart, one column per 15 minutes, taller when busier. All rows share one time axis at the top, with a dashed *now* line at the right end.
+- **Repository badges**: the initials of the repositories whose files the session edited (up to three, latest first), which may differ from the folder the session was opened in. Hover a badge for the repository name. Badges never use red; red only means an error.
+- **Character mode** (off by default, in **⚙**): a small animated character stands above the *now* end of each row and acts out the session's status: writing, waving for you, celebrating, a robot for background work, asleep, or waving goodbye. When the system asks for reduced motion, still emoji stand in.
 - **Status filters** with a count for each status, including *Background work running*.
 - **Jobs**: sessions started with `claude -p` carry a `job` label.
 - **Conversation as a chat**:
@@ -42,7 +46,7 @@ If you keep several Claude Code sessions open across windows and projects, the b
   - the steps Claude took, hidden until you ask for them.
 - **"Just finished" stays** until you press *Mark as seen*, so you do not miss a result by glancing at a session.
 - **Edited files** for each session (hidden behind a toggle), with a warning when two sessions edited the same file in the last 6 hours.
-- **Tokens used today** per session, with a small activity chart of the last 6 hours.
+- **Tokens used today** per session.
 - **Every row the same height**: long status lines are cut with "…", and the full text is in the tooltip.
 - **Two layouts**: a single list, or two columns with a resizable splitter (the list on the left, the detail on the right).
 - **Ten colour themes**, or follow the editor's theme.
@@ -94,6 +98,7 @@ Requirements: Cursor, or VS Code 1.85 or newer, and Claude Code on the same mach
   - **⚙** holds every option:
     - what notifies you, and how;
     - volume;
+    - character mode;
     - layout;
     - the side the buttons sit on;
     - theme;
@@ -154,6 +159,7 @@ The extension only reads local files. It makes no network calls and sends nothin
   - It never reads the `*.key` files in that directory.
 - `~/.claude/projects/<project>/<session>.jsonl` is the transcript: prompts, replies, tool calls, edited files and token usage. It is read incrementally, so only new lines are parsed on each refresh.
 - Subagent transcripts and `ps` output show background work that is still running after a turn ends.
+- The character pictures are bundled with the extension and loaded from its own folder.
 - To open a session, the board calls the Claude Code extension's `claude-vscode.editor.open` command with the session id.
 - Spoken notifications use macOS `say` and `afplay`.
 
@@ -186,7 +192,13 @@ The code lives in `src/`:
 - `notify.ts` decides when to notify, and what is spoken.
 - `webview.ts` builds the board page.
 
+`media/buddies/` holds the character pictures (see [Credits](#credits)).
+
 The tests in `test/` cover the parser, the notification rules, and the page script, which they run in a sandbox with a fake DOM.
+
+## Credits
+
+The character pictures in `media/buddies/` are from [Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/) by Google, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were scaled down to 96 px and re-encoded as WebP; `dead.webp` is the first frame of the waving hand. The emoji used (also the still fallback): ✍️ busy, 👋 waiting, 🥳 done, 🤖 background work, 😴 idle.
 
 ## License
 
