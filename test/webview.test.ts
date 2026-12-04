@@ -42,7 +42,12 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
   const raw = (m: object) => onMessage!({ data: { type: 'data', now: Date.now(), sessions, ...m } });
   const click = (sel: string) => (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === sel ? {} : null) } }));
   const change = (id: string, value: string, checked?: boolean) => (docListeners.change ?? []).forEach((f) => f({ target: { id, value, checked } }));
-  return { els, errors, html, vars, fire, send, raw, click, change, posted };
+  const clickAct = (id: string, dataset: Record<string, string>) => {
+    const btn = { id: '', dataset, closest: (q: string) => (q === '[data-id]' ? { dataset: { id } } : null) };
+    (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === '[data-act]' ? btn : null) } }));
+  };
+  const clickGroup = (grp: string) => (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === '[data-grp]' ? { dataset: { grp } } : null) } }));
+  return { els, errors, html, vars, fire, send, raw, click, change, clickAct, clickGroup, posted };
 }
 
 const sid = (n: number) => '00000000-0000-0000-0000-00000000000' + n;
@@ -75,7 +80,7 @@ test('1. list layout: one row per session, every state, rows open in place, no r
   assert.match(list, /5,6 tr token hôm nay/);
   assert.match(list, /<b>đậm<\/b>/, '**x** becomes bold');
   assert.doesNotMatch(list, /<script>|a <b>&/, 'session text is escaped');
-  assert.match(list, /class="h\d+"/);
+  assert.match(list, /<i class="h\d+" title=/, 'the column chart: busier slots taller');
   assert.doesNotMatch(list, /style="/, 'no inline style attribute (blocked by the CSP)');
   assert.match(els.summary.innerHTML, /1 chờ bạn duyệt/);
   assert.match(els.summary.innerHTML, /Hôm nay 22,5 tr token/, 'dead sessions left out');
@@ -358,6 +363,50 @@ test('19. the summary sits behind the info button: hover title, a click opens it
   assert.equal(r.els.opts.hidden, false);
   r.click('#elsewhere');
   assert.equal(r.els.opts.hidden, true);
+});
+
+test('20. a click on a list row sends the open and shows "opening…" at once', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  r.clickAct(sid(1), { act: 'go', go: 'openSession' });
+  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'openSession')), JSON.stringify([{ type: 'openSession', sessionId: sid(1) }]));
+  const li = (r.els.list.innerHTML as string).split('<li ').find((x) => x.includes(`data-id="${sid(1)}"`)) ?? '';
+  assert.match(li, /<button class="row opening" data-act="go"/);
+  assert.match(li, /<div class="t" title="Đang mở…">Đang mở…<\/div>/);
+  r.clickAct(sid(2), { act: 'go', go: 'toggleChat' });
+  assert.equal(r.posted.filter((m) => m.type === 'openSession').length, 1, 'the chat opens on the board, nothing sent');
+});
+
+test('21. grouped list: needs you, running, idle, ended under headings; one shared time axis; a heading folds its group', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  const h: string = r.els.list.innerHTML;
+  const heads = [...h.matchAll(/data-grp="(\w+)" aria-expanded="true"><svg[\s\S]*?<\/svg>([^<]+) <span class="n">(\d+)/g)].map((m) => m[1] + ':' + m[3]);
+  assert.deepEqual(heads, ['need:1', 'run:3', 'dead:1'], 'in priority order, with counts (background work runs)');
+  assert.match(h, /^<li class="axisrow" aria-hidden="true">/, 'the axis comes first, once');
+  assert.equal((h.match(/class="axisrow"/g) ?? []).length, 1);
+  assert.match(h, /<span class="axnow">bây giờ<\/span>/);
+  r.clickGroup('run');
+  const f: string = r.els.list.innerHTML;
+  assert.match(f, /data-grp="run" aria-expanded="false"/);
+  assert.equal((f.match(/<li [^>]*data-id=/g) ?? []).length, 2, 'the folded group shows no rows');
+  assert.match(f, /<li class="grpmini"><b>a &lt;b&gt;&amp;<\/b> 1 phút, /, 'its names on one line');
+  assert.equal(runBoard(all, { collapsed: ['run'] }).els.list.innerHTML.includes('class="grpmini"'), true, 'the fold is kept');
+  assert.doesNotMatch(h, /class="pb /, 'no badge before the session changed any code');
+  const rb: string = runBoard([{ ...base, repos: ['ass-api', 'oam-consumer'] }], {}).els.list.innerHTML;
+  assert.match(rb, /<span class="pb ph\d" title="Đã sửa code ở ass-api">AA<\/span><span class="pb ph\d" title="Đã sửa code ở oam-consumer">OC<\/span><span class="name">/, 'one badge per repository changed, latest first');
+  assert.match(h, /<i class="h\d+ nw"/, 'active now: the last column carries the light');
+  // a session that moves to another group flashes once
+  const t = runBoard([{ ...base, status: 'busy' }], {});
+  assert.doesNotMatch(t.els.list.innerHTML, /flash/, 'nothing flashes on the first read');
+  t.send([{ ...base, status: 'waiting', waitingFor: 'permission prompt' }]);
+  assert.match(t.els.list.innerHTML, /<li class="waiting conf flash"/);
+  assert.match(t.html, /li\.flash\.flash > \.row \{ animation: flash/, 'the flash outranks the waiting pulse');
+  assert.doesNotMatch(t.els.list.innerHTML, /\/>/, 'no self-closing tags: the browser reads them back differently and every redraw would rewrite the list');
+  const unk = runBoard([{ ...base, status: 'unknown' }], {}).els.list.innerHTML as string;
+  assert.doesNotMatch(unk, /class="grp g-dead"/, 'an unreadable session is not "ended"');
+  const one: string = runBoard(all, { filter: 'waiting' }).els.list.innerHTML;
+  assert.doesNotMatch(one, /class="grp /, 'a filter shows one group: no headings');
 });
 
 test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {

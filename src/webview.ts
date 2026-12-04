@@ -137,12 +137,14 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   ol { list-style: none; margin: 0; padding: 0; max-width: 1180px; border-top: 1px solid var(--line); }
   #list > li { border-bottom: 1px solid var(--line); }
   .row {
-    display: grid; grid-template-columns: 4px minmax(0, 1fr) 216px 190px; gap: 0 18px; align-items: center;
+    display: grid; grid-template-columns: 4px minmax(0, 1.15fr) minmax(150px, 1fr) 190px; gap: 0 18px; align-items: center;
     width: 100%; padding: 12px 12px 12px 0; text-align: left; color: inherit; font: inherit;
     background: none; border: 0; cursor: pointer;
   }
   /* The row and its button bar light up together, so the buttons sit inside the hover, not on its edge. */
   li:hover > .row, li:hover > .quick { background: var(--hover); }
+  .row.opening { cursor: progress; }
+  .row.opening .state .t { color: var(--link); }
   .row:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
   #app.split li.sel > .row { background: var(--sel); }
   .mark { align-self: stretch; border-radius: 2px; background: var(--idle); opacity: .35; }
@@ -181,9 +183,23 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   .main { min-width: 0; }
   .title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .title .pb + .pb { margin-left: -6px; }
   .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .jobtag { font-family: var(--mono); font-size: 10.5px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--muted); border-radius: 3px; color: var(--muted); }
   .proj { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  /* Project badge: the project's initials in its own colour, the same in every row and window. No red: red means an error. */
+  .pb { flex: none; align-self: center; min-width: 22px; padding: 1px 4px; border-radius: 4px; text-align: center; font-size: 9.5px; font-weight: 700;
+    letter-spacing: .02em; color: var(--ph-c); background: color-mix(in srgb, var(--ph-c) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ph-c) 35%, transparent); }
+  ${['#6cc3d5', '#f0a35c', '#d9c14a', '#7fcf6e', '#45c4b0', '#5fb3e8', '#7c8cf0', '#b07cf0', '#e27ac8', '#9aa5b4'].map((c, i) => `.pb.ph${i} { --ph-c: ${c}; }`).join('\n  ')}
+  :root[data-theme="fog"] .pb, :root[data-theme="daylight"] .pb, :root[data-theme="auto"] body.vscode-light .pb { color: color-mix(in srgb, var(--ph-c) 60%, #000); }
+  /* Busy now: a light runs along the ribbon's last piece, into the "now" line. */
+  li.busy .rib i.nw { background-image: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, .55) 50%, transparent 100%); background-size: 200% 100%;
+    background-repeat: no-repeat; animation: shine 1.2s linear var(--ph, 0s) infinite; }
+  @keyframes shine { from { background-position: 200% 0; } to { background-position: -100% 0; } }
+  /* A session that just moved to another group flashes once, so the change is seen. */
+  li.flash.flash > .row { animation: flash 1.4s ease-out 1; } /* doubled class: wins over the waiting pulse, defined later */
+  @keyframes flash { 0% { box-shadow: inset 0 0 0 2px var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
+  .grph svg { flex: none; width: 14px; height: 14px; color: var(--gc, var(--muted)); transform: translateY(2px); }
   .prompt, .action { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prompt { margin-top: 2px; color: var(--you); }
   .prompt::before { content: '“'; color: var(--muted); }
@@ -192,13 +208,42 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   li.dead .name, li.dead .prompt { color: var(--muted); }
   .conflict { color: var(--wait); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .lane { display: grid; grid-template-rows: 30px auto; gap: 3px; }
-  .bars { display: flex; align-items: flex-end; gap: 2px; height: 30px; border-bottom: 1px solid var(--line); }
-  .bars i { flex: 1; min-height: 1px; background: var(--idle); opacity: .55; border-radius: 1px 1px 0 0; }
-  .bars i.zero { opacity: .12; height: 4%; }
-  ${Array.from({ length: 10 }, (_, i) => `.bars i.h${i + 1} { height: ${(i + 1) * 10}%; }`).join('\n  ')}
-  li.busy .bars i:not(.zero), .busy .bars i:not(.zero) { background: var(--work); opacity: .9; }
-  .axis { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+  /* The timeline: every row shares one 6-hour axis ending at "now" (the dashed line); each 15-minute slot with
+     activity is a piece of the ribbon, darker when busier; the dot at "now" is the session's state. */
+  li { --c: var(--idle); }
+  li.busy { --c: var(--work); } li.waiting { --c: var(--wait); } li.done { --c: var(--donec); } li.bg { --c: var(--bgw); } li.dead { --c: var(--dead); }
+  .lane { position: relative; align-self: stretch; display: flex; align-items: center; }
+  .lane::before { content: ''; position: absolute; right: 6px; top: -12px; bottom: -12px; border-right: 1px dashed var(--line); }
+  .rib { position: relative; flex: 1; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; height: 30px;
+    margin-right: 14px; border-bottom: 1px solid var(--line); }
+  .rib i { position: relative; background: var(--c); opacity: .85; border-radius: 1px 1px 0 0; }
+  .rib i.z { height: 2px; background: var(--idle); opacity: .18; }
+  ${Array.from({ length: 10 }, (_, i) => `.rib i.h${i + 1} { height: ${(i + 1) * 10}%; }`).join('\n  ')}
+  .lane::after { content: ''; position: absolute; right: 1px; top: 50%; width: 11px; height: 11px; margin-top: -5.5px; border-radius: 50%;
+    background: var(--c); box-shadow: 0 0 0 3px var(--bg); }
+  li.dead .lane::after { background: var(--bg); border: 1.5px solid var(--dead); box-sizing: border-box; }
+  li.waiting .lane::after { animation: tipglow 2.4s ease-in-out var(--ph, 0s) infinite; }
+  li.busy .lane::after { animation: breathe 2.4s ease-in-out var(--ph, 0s) infinite; }
+  @keyframes tipglow { 50% { box-shadow: 0 0 0 3px var(--bg), 0 0 10px 4px color-mix(in srgb, var(--wait) 65%, transparent); } }
+  /* The shared axis above the list: hours, and "now" over the dashed line. */
+  li.axisrow > .row { cursor: default; padding-top: 0; padding-bottom: 6px; background: none !important; border-bottom: 1px solid var(--line); }
+  li.axisrow .lane::before, li.axisrow .lane::after { display: none; }
+  .rib.ax { border-bottom: 0; height: auto; align-items: center; }
+  .rib.ax b { font-weight: 400; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  ${Array.from({ length: 24 }, (_, i) => `.rib.ax b.c${i + 1} { grid-column: ${i + 1}; }`).join('\n  ')}
+  .axnow { font-size: 10.5px; color: var(--fg); justify-self: start; margin-left: -14px; }
+  /* Group headings: what needs you, what just finished, what runs, what rests. A click folds a group. */
+  li.grp { margin-top: 14px; }
+  li.grp:first-child, li.axisrow + li.grp { margin-top: 6px; }
+  .grph { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 0 6px; border: 0; background: none; color: var(--fg); font: inherit;
+    font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+  .grph .n { font-weight: 600; color: var(--gc, var(--muted)); font-variant-numeric: tabular-nums; }
+  .grph::before { content: ''; width: 0; height: 0; border: 4px solid transparent; border-top-color: var(--muted); transform: translateY(2px); transition: transform .12s; }
+  .grph[aria-expanded="false"]::before { transform: rotate(-90deg) translate(-1px, 2px); }
+  .grph:focus-visible { outline: 1px solid var(--focus); }
+  li.g-need { --gc: var(--wait); } li.g-done { --gc: var(--donec); } li.g-run { --gc: var(--work); }
+  li.grpmini { padding: 2px 0 8px 16px; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  li.grpmini b { color: var(--fg); font-weight: 500; opacity: .8; }
 
   .state { text-align: right; font-variant-numeric: tabular-nums; }
   .state .s { font-weight: 600; }
@@ -324,11 +369,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   @container (max-width: 640px) {
     .row { grid-template-columns: 4px minmax(0, 1fr) 150px; gap: 0 12px; }
     .lane { display: none; }
+    li.axisrow { display: none; }
   }
   @media (max-width: 760px) {
     body { padding: 18px 16px 0; }
     .row { grid-template-columns: 4px minmax(0, 1fr) 110px; }
     .lane { display: none; }
+    li.axisrow { display: none; }
   }
   /* Waiting for the person: the loudest row. A yellow outline, the background swells and fades, the state
      is a yellow badge that brightens softly — seen at a glance from across the screen. */
@@ -402,7 +449,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // seen[id] = the idle time the person has looked at; a later idle time = finished and not yet seen.
   const seen = Object.assign({}, state.seen || {});
   let filter = state.filter || 'all';
-  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, selected: state.selected, leftW: state.leftW });
+  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], selected: state.selected, leftW: state.leftW });
   let data = { now: Date.now(), sessions: [] };
   let receivedAt = Date.now();
   let gotData = false;
@@ -411,7 +458,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
@@ -424,7 +471,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       fAll: 'Tất cả', fWaiting: 'Chờ duyệt', fDone: 'Mới xong', fBusy: 'Đang làm', fBg: 'Việc nền đang chạy', fIdle: 'Rảnh', fDead: 'Đã tắt',
       bar: (n, a, b) => n + ' lượt, ' + a + '–' + b + ' phút trước', noPrompt: 'chưa có câu hỏi', jobTag: 'job', jobTip: 'Chạy nền bằng claude -p (script, job hẹn giờ): không có tab Claude', jobPrompt: 'job chạy nền, không có câu hỏi gõ tay',
       conflict: (who, file, more) => 'Cùng sửa với ' + who + ': ' + file + (more ? ' và ' + more + ' file khác' : ''),
-      axisFrom: '6 giờ trước', axisNow: 'bây giờ', tokToday: (n) => n + ' token hôm nay',
+      axisNow: 'bây giờ', tokToday: (n) => n + ' token hôm nay',
       loadingHist: (n) => 'Đang tải ' + n + ' lượt trước…', histCap: 'Giữ 30 lượt gần nhất trong phần hội thoại đã đọc. Muốn xem cũ hơn: Mở file hội thoại.',
       you: 'Bạn', noReply: 'Không có câu trả lời bằng chữ', steps: (n) => n + ' bước', hideSteps: 'Ẩn các bước', showSteps: (n) => 'Hiện ' + n + ' bước Claude đã làm',
       stepsOf: (a, b) => a + ' bước gần nhất trong ' + b + ' bước', pendingWait: 'Đang chờ bạn duyệt…', pendingWork: 'Claude đang làm…',
@@ -441,7 +488,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
@@ -454,7 +501,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       fAll: 'All', fWaiting: 'Waiting', fDone: 'Just finished', fBusy: 'Working', fBg: 'Background work running', fIdle: 'Idle', fDead: 'Ended',
       bar: (n, a, b) => n + (n === 1 ? ' entry, ' : ' entries, ') + a + '–' + b + ' min ago', noPrompt: 'no question yet', jobTag: 'job', jobTip: 'Started by claude -p (a script or scheduled job): it has no Claude tab', jobPrompt: 'background job, no typed question',
       conflict: (who, file, more) => 'Also edited by ' + who + ': ' + file + (more ? ' and ' + more + ' more' : ''),
-      axisFrom: '6 h ago', axisNow: 'now', tokToday: (n) => n + ' tokens today',
+      axisNow: 'now', tokToday: (n) => n + ' tokens today',
       loadingHist: (n) => 'Loading ' + n + ' earlier exchanges…', histCap: 'Keeping the last 30 exchanges of the part read. For older ones: Open transcript.',
       you: 'You', noReply: 'No text reply', steps: (n) => n + (n === 1 ? ' step' : ' steps'), hideSteps: 'Hide steps', showSteps: (n) => 'Show ' + n + (n === 1 ? ' step' : ' steps') + ' Claude took',
       stepsOf: (a, b) => 'last ' + a + ' of ' + b + ' steps', pendingWait: 'Waiting for your approval…', pendingWork: 'Claude is working…',
@@ -584,21 +631,64 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /** Finished (busy -> idle) after the person last marked it seen (the "Mark as seen" button), nothing left running. */
   const isDone = (s) => s.status === 'idle' && !s.background && (seen[s.sessionId] || 0) < (s.statusSince || 0);
   /** Filter group of a session. */
-  const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? (s.background ? 'bg' : 'idle') : 'dead');
+  const group = (s) => (s.status === 'waiting' ? 'waiting' : isDone(s) ? 'done' : s.status === 'busy' ? 'busy' : s.status === 'idle' ? (s.background ? 'bg' : 'idle') : s.status === 'dead' ? 'dead' : 'idle'); // unknown (one unreadable read) is not "ended"
   /** Order: what needs the person first (waiting, just finished), then work in progress, then the rest. */
-  const rank = (s) => ({ waiting: 0, done: 1, busy: 2, bg: 3, idle: 4, dead: s.status === 'unknown' ? 5 : 6 })[group(s)];
+  const rank = (s) => ({ waiting: 0, done: 1, busy: 2, bg: 3, idle: s.status === 'unknown' ? 5 : 4, dead: 6 })[group(s)];
   const cls = (s) => s.status + (isDone(s) ? ' done' : '') + (s.status === 'idle' && s.background ? ' bg' : '') + (s.conflicts && s.conflicts.length ? ' conf' : '');
   const FILTERS = () => [['all', L().fAll], ['waiting', L().fWaiting], ['done', L().fDone], ['busy', L().fBusy], ['bg', L().fBg], ['idle', L().fIdle], ['dead', L().fDead]];
 
+  /** The column chart: one column per 15 minutes, taller when busier (classes h1..h10: the CSP allows no inline styles). */
   function bars(a) {
     const max = Math.max(1, ...a);
-    // Heights as classes h1..h10: the CSP allows no inline style attributes.
     return a.map((n, i) => {
-      const h = n ? Math.max(1, Math.min(10, Math.round(10 * Math.log1p(n) / Math.log1p(max)))) : 0;
       const t = (a.length - i) * 15;
-      return '<i class="' + (n ? 'h' + h : 'zero') + '" title="' + L().bar(n, t - 15, t) + '"></i>';
+      if (!n) return '<i class="z" title="' + L().bar(0, t - 15, t) + '"></i>';
+      const h = Math.max(1, Math.min(10, Math.round(10 * Math.log1p(n) / Math.log1p(max))));
+      const cls = 'h' + h + (i === a.length - 1 ? ' nw' : '');
+      return '<i class="' + cls + '" title="' + L().bar(n, t - 15, t) + '"></i>';
     }).join('');
   }
+
+  /** The shared axis: the full hours of the last 6 hours over the ribbon's 24 cells, and "now". */
+  function axisHtml(now) {
+    const from = now - 6 * 3600e3;
+    let labels = '';
+    for (let h = Math.ceil(from / 3600e3) * 3600e3; h < now; h += 3600e3) {
+      const col = Math.floor(((h - from) / (6 * 3600e3)) * 24) + 1;
+      if (col > 21) continue; // keep clear of "now"
+      labels += '<b class="c' + col + '">' + new Date(h).getHours() + 'h</b>';
+    }
+    return '<li class="axisrow" aria-hidden="true"><div class="row"><span></span><span></span><span class="lane"><span class="rib ax">' + labels +
+      '</span></span><span class="axnow">' + L().axisNow + '</span></div></li>';
+  }
+
+  // Group icons (inline SVG, drawn with the group's colour): a raised hand, a tick, a turning arrow, a moon, a stop square.
+  // Written the way the browser serialises it (<path></path>, not <path/>): setHtml compares innerHTML, a mismatch would redraw every time.
+  const svg = (d) => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d.replace(/<(\\w+)([^<>]*?)\\s*\\/>/g, '<$1$2></$1>') + '</svg>';
+  const GROUP_ICON = {
+    need: svg('<path d="M5.5 8V3.5a1 1 0 0 1 2 0V7M7.5 7V2.5a1 1 0 0 1 2 0V7M9.5 7V3.5a1 1 0 0 1 2 0V9.5a4.5 4.5 0 0 1-8.2 2.6L2 9.6a1 1 0 0 1 1.6-1.2l1.9 1.6"/>'),
+    done: svg('<circle cx="8" cy="8" r="6.2"/><path d="M5.2 8.2l1.9 1.9 3.8-4"/>'),
+    run: svg('<path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.6 2.6v2.8h-2.8"/>'),
+    idle: svg('<path d="M12.8 10.2A5.5 5.5 0 0 1 5.8 3.2a5.5 5.5 0 1 0 7 7z"/>'),
+    dead: svg('<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>'),
+  };
+
+  /** Repository badge: initials of the repo's words ("ass-api" → AA), a colour from its name. */
+  function badge(project) {
+    const p = String(project || '?');
+    const words = p.split(/[^A-Za-z0-9]+/).filter(Boolean);
+    const ini = (words.length > 1 ? words[0][0] + words[1][0] : p.slice(0, 2)).toUpperCase();
+    let h = 0;
+    for (const ch of p) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+    return '<span class="pb ph' + (h % 10) + '" title="' + esc(L().repoTip(p)) + '">' + esc(ini) + '</span>';
+  }
+
+  // Groups, in the order the list is sorted: what needs you first.
+  const GROUP_OF = { waiting: 'need', done: 'done', busy: 'run', bg: 'run', idle: 'idle', dead: 'dead' };
+  const collapsed = new Set(state.collapsed || []);
+  const lastGroup = new Map(); // session → its group at the last draw (in memory: a reload does not flash everything)
+  const flashAt = {};
+  const FLASH_MS = 1400;
 
   /**
    * The way into a session from a click on its row (list layout): its Claude tab; no tab here → its folder's
@@ -614,18 +704,21 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   /** Two columns: the row selects the session. List: the row opens the session (wayIn). */
   function rowHtml(s, now, selected, pick) {
-    const [st, t] = stateText(s, now);
+    let [st, t] = stateText(s, now);
     const go = wayIn(s);
+    const isOpening = !pick && Date.now() - (openingAt[s.sessionId] || 0) < OPENING_MS;
+    if (isOpening) t = L().opening; // the click is seen at once, before the tab shows
     return (pick ? '<button class="row" data-act="row" aria-expanded="' + selected + '">'
-      : '<button class="row" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '">') +
+      : '<button class="row' + (isOpening ? ' opening' : '') + '" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '">') +
       '<span class="mark"></span>' +
       '<span class="main">' +
-        '<span class="title"><span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
+        // Badges: the repositories whose code the session changed (not the folder it was opened in); none before any edit.
+        '<span class="title">' + (s.repos || []).map(badge).join('') + '<span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
         (s.lastPrompt ? '<div class="prompt">' + esc(s.lastPrompt) + '</div>' : '<div class="action">' + (s.job ? L().jobPrompt : L().noPrompt) + '</div>') +
         (s.lastAction ? '<div class="action">' + (s.lastActionReply ? L().replyPrefix : '') + esc(s.lastAction) + (s.lastActionAt ? ', ' + esc(L().ago(ago(s.lastActionAt, now))) : '') + '</div>' : '') +
         (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +
       '</span>' +
-      '<span class="lane"><span class="bars">' + bars(s.activity) + '</span><span class="axis"><span>' + L().axisFrom + '</span><span>' + L().axisNow + '</span></span></span>' +
+      '<span class="lane"><span class="rib">' + bars(s.activity) + '</span></span>' +
       '<span class="state"><div class="s" title="' + esc(st) + '">' + esc(st) + '</div><div class="t" title="' + esc(t) + '">' + esc(t) + '</div>' + (s.tokensToday ? '<div class="tok">' + esc(L().tokToday(num(tokTotal(s.tokensToday)))) + '</div>' : '') + '</span>' +
     '</button>';
   }
@@ -707,6 +800,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     if (s.status === 'dead') return ''; // ended: the row opens its chat
     return '<div class="quick">' + chatBtn(false, true) + (isDone(s) ? '<button class="b small seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') + '</div>';
   }
+
+  // A row just clicked to open: "opening…" for a few seconds, so a slow tab does not look like a lost click.
+  const OPENING_MS = 4000;
+  const openingAt = {};
 
   /** The way into a session's chat history in the list layout (the row itself no longer opens it). */
   function chatBtn(isOpen, small) {
@@ -797,6 +894,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const holder = f && f.closest && f.closest('[data-id]');
     const root = holder && (holder.closest('#detail') ? 'detail' : 'list');
     const focus = holder ? [root, holder.dataset.id, f.dataset.act, f.dataset.file] : null;
+    const grpFocus = f && f.dataset && f.dataset.grp; // a group heading (no [data-id] holder)
     const scroll = chatScroll();
     draw();
     keepScroll(scroll);
@@ -804,6 +902,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     if (focus) {
       const h = [...$(focus[0]).querySelectorAll('[data-id]')].find((x) => x.dataset.id === focus[1]);
       const el = h && [...h.querySelectorAll('[data-act="' + focus[2] + '"]')].find((x) => !focus[3] || x.dataset.file === focus[3]);
+      if (el) el.focus({ preventScroll: true });
+    }
+    if (grpFocus) {
+      const el = [...$('list').querySelectorAll('[data-grp]')].find((x) => x.dataset.grp === grpFocus);
       if (el) el.focus({ preventScroll: true });
     }
   }
@@ -928,16 +1030,47 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const ids = new Set(all.map((s) => s.sessionId));
     if (gotData)
       for (const set of [open, filesOpen, stepsOpen, histOpen, infoOpen]) for (const id of [...set]) if (!ids.has(id)) set.delete(id);
-    setHtml($('list'), list.map((s) => {
+    // Which session moved to another group since the last draw: it flashes once.
+    const tNow = Date.now();
+    let moved = false;
+    for (const x of all) {
+      const g = GROUP_OF[group(x)] || 'dead';
+      const before = lastGroup.get(x.sessionId);
+      if (before && before !== g) { flashAt[x.sessionId] = tNow; moved = true; }
+      lastGroup.set(x.sessionId, g);
+    }
+    if (moved) setTimeout(render, FLASH_MS + 50); // drop the flash once it has played
+    const flashCls = (s) => (tNow - (flashAt[s.sessionId] || 0) < FLASH_MS ? ' flash' : '');
+    const rowLi = (s) => {
       const id = esc(s.sessionId);
       if (lay === 'split') {
         const sel = s.sessionId === state.selected;
-        return '<li class="' + cls(s) + (sel ? ' sel' : '') + '" data-id="' + id + '">' + rowHtml(s, now, sel, true) + '</li>';
+        return '<li class="' + cls(s) + (sel ? ' sel' : '') + flashCls(s) + '" data-id="' + id + '">' + rowHtml(s, now, sel, true) + '</li>';
       }
       const isOpen = open.has(s.sessionId);
-      return '<li class="' + cls(s) + '" data-id="' + id + '">' + rowHtml(s, now, isOpen, false) +
+      return '<li class="' + cls(s) + flashCls(s) + '" data-id="' + id + '">' + rowHtml(s, now, isOpen, false) +
         (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : quickHtml(s)) + '</li>';
-    }).join(''));
+    };
+    // All sessions: grouped under headings, a folded group shows its names on one line. A filter shows one group: no headings.
+    let html = list.length ? axisHtml(now) : '';
+    if (filter !== 'all') html += list.map(rowLi).join('');
+    else {
+      const byGroup = new Map();
+      for (const s of list) {
+        const g = GROUP_OF[group(s)] || 'dead';
+        if (!byGroup.has(g)) byGroup.set(g, []);
+        byGroup.get(g).push(s);
+      }
+      for (const [g, ss] of byGroup) {
+        const shut = collapsed.has(g);
+        html += '<li class="grp g-' + g + '"><button class="grph" data-grp="' + g + '" aria-expanded="' + !shut + '">' + GROUP_ICON[g] + L().groups[g] +
+          ' <span class="n">' + ss.length + '</span></button></li>';
+        html += shut
+          ? '<li class="grpmini">' + ss.map((s) => '<b>' + esc(s.name) + '</b> ' + esc(stateText(s, now)[1])).join(', ') + '</li>'
+          : ss.map(rowLi).join('');
+      }
+    }
+    setHtml($('list'), html);
 
     const s = lay === 'split' ? list.find((x) => x.sessionId === state.selected) : null;
     setHtml($('detail'), s
@@ -952,6 +1085,15 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   }
 
   document.addEventListener('click', (e) => {
+    const gh = e.target.closest('[data-grp]');
+    if (gh) {
+      const g = gh.dataset.grp;
+      collapsed.has(g) ? collapsed.delete(g) : collapsed.add(g);
+      state.opts = state.sum = false; // a click outside the panels closes them
+      save();
+      render();
+      return;
+    }
     if (e.target.closest('#infobtn')) {
       state.sum = !state.sum;
       state.opts = false;
@@ -1009,7 +1151,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     if (act === 'go') { // list layout: the row is the way in
       const go = btn.dataset.go;
       if (go === 'toggleChat') return toggleIn(open, id);
-      if (['openSession', 'openFolder', 'openTranscript'].includes(go)) vscode.postMessage({ type: go, sessionId: id });
+      if (['openSession', 'openFolder', 'openTranscript'].includes(go)) {
+        vscode.postMessage({ type: go, sessionId: id });
+        openingAt[id] = Date.now();
+        render();
+        setTimeout(render, OPENING_MS + 50);
+      }
       return;
     }
     if (act === 'toggleFiles') return toggleIn(filesOpen, id);
