@@ -7,14 +7,16 @@ import * as crypto from 'crypto';
  * high contrast. The CSP allows no inline style attributes: sizes are classes
  * or CSS variables set from script.
  */
-export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = 'auto'): string {
+export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = 'auto', media = ''): string {
   theme = /^[a-z]+$/.test(theme) ? theme : 'auto';
+  // Where the bundled pictures are (a webview URI); empty = draw the characters as plain emoji.
+  media = /^[\w.+-]+:[^"'<>\s\\]*$/.test(media) ? media.replace(/\/$/, '') : '';
   const nonce = crypto.randomBytes(16).toString('base64');
   return /* html */ `<!doctype html>
 <html lang="${lang}" data-theme="${theme}">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource}; style-src ${cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Sessions</title>
 <style nonce="${nonce}">
@@ -93,6 +95,27 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .evh.evt { text-align: left; }
   .evl { font-size: 12.5px; color: var(--fg); }
   .evgrid input { justify-self: center; margin: 0; accent-color: var(--btn-bg); cursor: pointer; }
+  .cuterow { cursor: pointer; } .cuterow input { margin: 0; accent-color: var(--btn-bg); }
+  /* Cute mode: the character leads the name line, before the repository badges (the chart stays clear). */
+  .buddy { position: relative; flex: none; align-self: center; width: 22px; height: 22px; font-size: 17px; line-height: 22px; text-align: center;
+    transform-origin: 50% 90%; pointer-events: none; }
+  .title .buddy { margin-right: -2px; }
+  .b-busy { animation: type .5s ease-in-out var(--ph, 0s) infinite; }
+  .b-waiting { animation: wave 1.2s ease-in-out var(--ph, 0s) infinite; }
+  .b-done { animation: hop 1.2s ease-out var(--ph, 0s) infinite; }
+  .b-bg { animation: sway 2.4s ease-in-out var(--ph, 0s) infinite; }
+  .b-idle { opacity: .8; }
+  .buddy.pic { animation: none; opacity: 1; }
+  .buddy.pic.b-dead { opacity: .5; }
+  .b-dead { opacity: .45; filter: grayscale(1); }
+  .b-idle i { position: absolute; left: 70%; top: -2px; font: 600 9px/1 var(--vscode-font-family, sans-serif); color: var(--muted); font-style: normal; opacity: 0;
+    animation: zz 3s ease-out var(--ph, 0s) infinite; }
+  .b-idle i + i { left: 85%; animation-delay: calc(var(--ph, 0s) + 1.5s); font-size: 11px; }
+  @keyframes type { 50% { transform: translateY(-2px) rotate(-3deg); } }
+  @keyframes wave { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(12deg) translateY(-1px); } }
+  @keyframes hop { 0%, 60%, 100% { transform: translateY(0) scale(1); } 20% { transform: translateY(-6px) scale(1.08); } 40% { transform: translateY(0) scale(.96, 1.04); } }
+  @keyframes sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+  @keyframes zz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translate(6px, -12px); } }
   .osep { border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
   .orow > .vol { margin-left: auto; }
   .orow > #clock { margin-right: auto; }
@@ -403,6 +426,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
         <span class="evl" id="evl-waiting"></span><input type="checkbox" id="ev-waiting-popup"><input type="checkbox" id="ev-waiting-sound">
       </div>
       <span class="orow"><span class="evl" id="vol-l"></span><input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05"><span id="volv" class="volv"></span></span>
+      <label class="orow cuterow"><input type="checkbox" id="cute"><span class="evl" id="cute-l"></span></label>
       <hr class="osep">
       <span class="seg" id="seg-layout" role="group">
         <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
@@ -431,6 +455,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  const MEDIA = ${JSON.stringify(media)};
   const INITIAL_LANG = '${lang}';
   const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
   let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
@@ -439,7 +464,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   let events = { done: { popup: true, sound: true }, waiting: { popup: true, sound: true } };
   const okVol = (v) => typeof v === 'number' && v >= 0.1 && v <= 2;
   let volume = 1; // claudeSessions.soundVolume: afplay's -v, 1 = the system sound as is
-  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460 }, vscode.getState() || {});
+  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460, cute: true }, vscode.getState() || {});
   state.opts = false; state.sum = false; // the panels open on demand, never on load
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
@@ -449,7 +474,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // seen[id] = the idle time the person has looked at; a later idle time = finished and not yet seen.
   const seen = Object.assign({}, state.seen || {});
   let filter = state.filter || 'all';
-  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], selected: state.selected, leftW: state.leftW });
+  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], cute: !!state.cute, selected: state.selected, leftW: state.leftW });
   let data = { now: Date.now(), sessions: [] };
   let receivedAt = Date.now();
   let gotData = false;
@@ -458,7 +483,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
@@ -488,7 +513,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
@@ -673,6 +698,17 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     dead: svg('<rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/>'),
   };
 
+  /** Cute mode: a little character before the name acting out the session's state. */
+  const BUDDY = { busy: '✍️', waiting: '👋', done: '🥳', bg: '🤖', idle: '😴', dead: '👋' };
+  const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function buddy(s) {
+    const g = group(s);
+    const k = BUDDY[g] ? g : 'dead';
+    // The animated Noto pictures move by themselves; with reduced motion asked for, the still emoji stand in.
+    if (MEDIA && !still()) return '<img class="buddy pic b-' + k + '" src="' + MEDIA + '/buddies/' + k + '.webp" alt="" aria-hidden="true">';
+    return '<span class="buddy b-' + k + '" aria-hidden="true">' + BUDDY[k] + (k === 'idle' ? '<i>z</i><i>z</i>' : '') + '</span>';
+  }
+
   /** Repository badge: initials of the repo's words ("ass-api" → AA), a colour from its name. */
   function badge(project) {
     const p = String(project || '?');
@@ -713,7 +749,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       '<span class="mark"></span>' +
       '<span class="main">' +
         // Badges: the repositories whose code the session changed (not the folder it was opened in); none before any edit.
-        '<span class="title">' + (s.repos || []).map(badge).join('') + '<span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
+        '<span class="title">' + (state.cute ? buddy(s) : '') + (s.repos || []).map(badge).join('') + '<span class="name">' + esc(s.name) + '</span>' + (s.job ? '<span class="jobtag" title="' + esc(L().jobTip) + '">' + L().jobTag + '</span>' : '') + '<span class="proj">' + esc(s.project) + '</span></span>' +
         (s.lastPrompt ? '<div class="prompt">' + esc(s.lastPrompt) + '</div>' : '<div class="action">' + (s.job ? L().jobPrompt : L().noPrompt) + '</div>') +
         (s.lastAction ? '<div class="action">' + (s.lastActionReply ? L().replyPrefix : '') + esc(s.lastAction) + (s.lastActionAt ? ', ' + esc(L().ago(ago(s.lastActionAt, now))) : '') + '</div>' : '') +
         (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +
@@ -961,6 +997,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('evl-done').textContent = T.evDone;
     $('evl-waiting').textContent = T.evWaiting;
     $('vol-l').textContent = T.volLabel;
+    $('cute-l').textContent = T.cute;
+    $('cute').checked = !!state.cute;
     for (const ev of EVS) for (const ch of CHS) {
       const box = $('ev-' + ev + '-' + ch);
       box.checked = events[ev][ch];
@@ -1238,6 +1276,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     if (evm) {
       events[evm[1]][evm[2]] = !!e.target.checked;
       vscode.postMessage({ type: 'event', kind: evm[1], ch: evm[2], on: !!e.target.checked }); // kept in the settings, every window follows
+      render();
+      return;
+    }
+    if (e.target && e.target.id === 'cute') { // the little characters: kept in the board's own state
+      state.cute = !!e.target.checked;
+      save();
       render();
       return;
     }

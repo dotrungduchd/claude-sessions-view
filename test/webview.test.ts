@@ -5,8 +5,8 @@ import * as assert from 'node:assert/strict';
 import * as vm from 'vm';
 import { boardHtml } from '../src/webview';
 
-function runBoard(sessions: unknown[], st: object, width = 1400) {
-  const html = boardHtml('vscode-resource:');
+function runBoard(sessions: unknown[], st: object, width = 1400, opt: { media?: string; still?: boolean } = {}) {
+  const html = boardHtml('vscode-resource:', 'vi', 'auto', opt.media ?? '');
   const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)![1];
   const els: Record<string, any> = {};
   const el = (id: string) =>
@@ -26,7 +26,7 @@ function runBoard(sessions: unknown[], st: object, width = 1400) {
       getElementById: el, addEventListener: (t: string, f: any) => { (docListeners[t] ??= []).push(f); }, activeElement: null, querySelectorAll: () => [],
       documentElement: { attrs: vars, setAttribute(k: string, v: string) { vars['@' + k] = v; }, style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
     },
-    window: { innerWidth: width, addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
+    window: { innerWidth: width, matchMedia: (q: string) => ({ matches: !!opt.still && q.includes('reduce') }), addEventListener: (t: string, f: any) => { if (t === 'message') onMessage = f; } },
     setInterval: () => 0,
     setTimeout: (f: () => void) => { f(); return 0; },
     Date, Math, JSON, String, Set, Object, console,
@@ -407,6 +407,38 @@ test('21. grouped list: needs you, running, idle, ended under headings; one shar
   assert.doesNotMatch(unk, /class="grp g-dead"/, 'an unreadable session is not "ended"');
   const one: string = runBoard(all, { filter: 'waiting' }).els.list.innerHTML;
   assert.doesNotMatch(one, /class="grp /, 'a filter shows one group: no headings');
+});
+
+test('22. cute mode: on by default (a saved "off" stays off); a character per state leads the name line, before the badges; the choice is kept', () => {
+  assert.match(runBoard(all, {}).els.list.innerHTML, /class="buddy/, 'on by default');
+  const r = runBoard(all, { cute: false });
+  assert.deepEqual(r.errors, []);
+  assert.doesNotMatch(r.els.list.innerHTML, /class="buddy/);
+  assert.equal(r.els.cute.checked, false);
+  r.change('cute', 'on', true);
+  const h: string = r.els.list.innerHTML;
+  for (const [k, e] of [['waiting', '👋'], ['busy', '✍️'], ['bg', '🤖'], ['dead', '👋']]) assert.ok(h.includes('<span class="buddy b-' + k + '" aria-hidden="true">' + e), k);
+  assert.match(h, /<span class="title"><span class="buddy b-/, 'first on the name line');
+  assert.doesNotMatch(h, /<span class="lane cute"/, 'the chart keeps its full width');
+  assert.equal(r.els.cute.checked, true);
+  const idle = runBoard([{ ...base, status: 'idle', statusSince: Date.now() - 7200e3 }], { cute: true, seenInit: true, seen: { [base.sessionId]: Date.now() } }).els.list.innerHTML as string;
+  assert.match(idle, /b-idle" aria-hidden="true">😴<i>z<\/i><i>z<\/i>/, 'kept from the saved state; idle snores');
+});
+
+test('23. cute mode with the bundled pictures: animated Noto images from the media folder; still emoji when motion is reduced; odd URIs ignored', () => {
+  const m = 'https://file+.vscode-resource.vscode-cdn.net/ext/media/';
+  const r = runBoard(all, { cute: true }, 1400, { media: m });
+  assert.deepEqual(r.errors, []);
+  assert.match(r.html, /img-src vscode-resource:;/, 'the CSP lets the webview load its own pictures, nothing else');
+  const h: string = r.els.list.innerHTML;
+  for (const k of ['waiting', 'busy', 'bg', 'dead']) assert.ok(h.includes('<img class="buddy pic b-' + k + '" src="https://file+.vscode-resource.vscode-cdn.net/ext/media/buddies/' + k + '.webp"'), k);
+  assert.doesNotMatch(h, /<span class="buddy/);
+  const still: string = runBoard(all, { cute: true }, 1400, { media: m, still: true }).els.list.innerHTML;
+  assert.doesNotMatch(still, /<img/, 'reduced motion: no moving pictures');
+  assert.match(still, /<span class="buddy b-busy"/);
+  const odd = runBoard(all, { cute: true }, 1400, { media: 'x" onerror="y' });
+  assert.equal(odd.html.includes('onerror'), false, 'media URI sanitised');
+  assert.doesNotMatch(odd.els.list.innerHTML, /<img/);
 });
 
 test('10. English: every visible word switches, numbers in English style; the data can set the language', () => {

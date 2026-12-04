@@ -8,6 +8,8 @@ import { boardHtml } from './webview';
 import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
 
 const VIEW_TYPE = 'claudeSessions.board';
+/** Bundled pictures (cute mode): app.js runs from out/src, so the extension root is two folders up. */
+const MEDIA = vscode.Uri.file(path.join(__dirname, '..', '..', 'media'));
 const CLAUDE_OPEN_SESSION = 'claude-vscode.editor.open';
 /** Sessions started from the Claude editor extension; only those can be shown in a Claude tab. */
 const EDITOR_ENTRYPOINT = 'claude-vscode';
@@ -204,7 +206,7 @@ class Board {
     const panel = vscode.window.createWebviewPanel(VIEW_TYPE, 'Claude Sessions', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
-      localResourceRoots: [],
+      localResourceRoots: [MEDIA],
     });
     Board.current = new Board(panel, collector);
   }
@@ -215,7 +217,7 @@ class Board {
       Board.current.panel.reveal();
       return;
     }
-    panel.webview.options = { enableScripts: true, localResourceRoots: [] };
+    panel.webview.options = { enableScripts: true, localResourceRoots: [MEDIA] };
     Board.current = new Board(panel, collector);
   }
 
@@ -232,7 +234,7 @@ class Board {
     private readonly collector: Collector,
   ) {
     panel.iconPath = new vscode.ThemeIcon('pulse');
-    panel.webview.html = boardHtml(panel.webview.cspSource, lang(), theme());
+    panel.webview.html = boardHtml(panel.webview.cspSource, lang(), theme(), panel.webview.asWebviewUri(MEDIA).toString());
     this.disposables.push(
       panel.webview.onDidReceiveMessage((m) => attempt('Claude Sessions', () => this.onMessage(m))),
       panel.onDidChangeViewState(() => panel.visible && this.post(collector.latest)),

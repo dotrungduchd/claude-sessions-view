@@ -1,0 +1,8 @@
+These pictures are from Noto Animated Emoji by Google
+(https://googlefonts.github.io/noto-emoji-animation/),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+
+Changes: scaled down to 96 px and re-encoded as WebP; dead.webp is the
+first frame of the waving hand.
+
+busy.webp ✍️  waiting.webp 👋  done.webp 🥳  bg.webp 🤖  idle.webp 😴  dead.webp 👋 (still)
