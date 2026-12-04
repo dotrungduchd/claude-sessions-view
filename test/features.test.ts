@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { applyEntry, markConflicts, SessionView, TranscriptInfo, TranscriptReader, dayKey, startOfDay, CONFLICT_MS } from '../src/sessions';
+import { applyEntry, gitRoot, reposOf, markConflicts, SessionView, TranscriptInfo, TranscriptReader, dayKey, startOfDay, CONFLICT_MS } from '../src/sessions';
 import { claimOnce, diffEvents, MIN_BUSY_MS, snap, speechText } from '../src/notify';
 
 const ts = (ms: number) => new Date(ms).toISOString();
@@ -110,4 +110,19 @@ test('7. notifications around a permission prompt: one turn from busy through wa
 test('8. speech text: two or three English words per event', () => {
   assert.equal(speechText('done'), 'Work done.');
   assert.equal(speechText('waiting'), 'Work needs you.');
+});
+
+test('9. repository badges: the git root of each edited file, latest first, files outside a repository left out', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'csv-repo-'));
+  fs.mkdirSync(path.join(d, 'ass-api', '.git'), { recursive: true });
+  fs.mkdirSync(path.join(d, 'ass-api', 'pkg', 'svc'), { recursive: true });
+  fs.mkdirSync(path.join(d, 'wt'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'wt', '.git'), 'gitdir: elsewhere'); // a worktree: .git is a file
+  fs.mkdirSync(path.join(d, 'notes'), { recursive: true });
+  const cache = new Map<string, string | null>();
+  assert.equal(gitRoot(path.join(d, 'ass-api', 'pkg', 'svc', 'a.go'), cache), path.join(d, 'ass-api'));
+  assert.equal(gitRoot(path.join(d, 'ass-api', 'pkg', 'b.go'), cache), path.join(d, 'ass-api'), 'from the cache');
+  const files = [path.join(d, 'wt', 'x.ts'), path.join(d, 'notes', 'n.md'), path.join(d, 'ass-api', 'pkg', 'svc', 'a.go'), path.join(d, 'wt', 'y.ts')];
+  assert.deepEqual(reposOf(files, cache), ['wt', 'ass-api']);
+  fs.rmSync(d, { recursive: true, force: true });
 });

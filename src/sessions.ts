@@ -140,6 +140,8 @@ export interface SessionView {
   background?: { shells: number; agents: string[] };
   /** Files changed by this session, latest first. */
   edited: { file: string; at: number }[];
+  /** The repositories of the edited files (git root folder names), latest edit first, at most 3. */
+  repos?: string[];
   /** Files another live session also changed within CONFLICT_MS. */
   conflicts?: { file: string; with: string[] }[];
   /** Tokens used today (local day). */
@@ -802,6 +804,7 @@ export function collect(
             .map(([file, at]) => ({ file, at }))
             .sort((a, b) => b.at - a.at)
             .slice(0, 50);
+          v.repos = reposOf(v.edited.map((e) => e.file));
           v.tokensToday = r.info.tokens?.get(dayKey(now));
           if (r.info.coveredFrom !== undefined && r.info.coveredFrom > startOfDay(now)) v.tokensFrom = r.info.coveredFrom;
           const shells = procs.shells.get(s.pid) ?? [];
@@ -835,4 +838,37 @@ export function collect(
       (b.lastActionAt ?? b.updatedAt ?? 0) - (a.lastActionAt ?? a.updatedAt ?? 0),
   );
   return views;
+}
+
+const repoRoots = new Map<string, string | null>(); // folder → its git root (null: none)
+
+/** The git root of a path: the nearest folder holding .git (a folder, or a file in a worktree). Cached per folder. */
+export function gitRoot(file: string, cache: Map<string, string | null> = repoRoots): string | null {
+  const seen: string[] = [];
+  let dir = path.dirname(file);
+  let root: string | null = null;
+  for (;;) {
+    const hit = cache.get(dir);
+    if (hit !== undefined) { root = hit; break; }
+    seen.push(dir);
+    if (fs.existsSync(path.join(dir, '.git'))) { root = dir; break; }
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  for (const d of seen) cache.set(d, root);
+  return root;
+}
+
+/** The repositories a session changed code in: git root names of its edited files, latest first, at most 3. */
+export function reposOf(files: string[], cache?: Map<string, string | null>): string[] {
+  const out: string[] = [];
+  for (const f of files) {
+    const r = gitRoot(f, cache);
+    if (!r) continue; // a file outside any repository (notes, temp files) says nothing about the code
+    const name = path.basename(r);
+    if (!out.includes(name)) out.push(name);
+    if (out.length === 3) break;
+  }
+  return out;
 }
