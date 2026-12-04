@@ -95,10 +95,14 @@ function canOpenTab(s: SessionView): boolean {
   return windowFolders().includes(c);
 }
 
+/** "Claude Sessions" in the Output panel (and the window's log folder): what each open did and how long it took. */
+let log: vscode.LogOutputChannel | undefined;
+
 async function attempt(what: string, f: () => Thenable<unknown>): Promise<void> {
   try {
     await f();
   } catch (e) {
+    log?.error(`[open] ${what}: ${e instanceof Error ? e.message : e}`);
     void vscode.window.showErrorMessage(`${what}: ${e instanceof Error ? e.message : e}`);
   }
 }
@@ -260,6 +264,10 @@ class Board {
 
   private async onMessage(m: any): Promise<void> {
     if (m?.type === 'refresh') return this.collector.tick();
+    if (m?.type === 'perf' && typeof m.ms === 'number') {
+      log?.warn(`[board] slow redraw: ${m.ms} ms for ${m.rows} sessions`);
+      return;
+    }
     if (m?.type === 'theme' && THEMES.includes(m.theme)) {
       await vscode.workspace.getConfiguration('claudeSessions').update('theme', m.theme, vscode.ConfigurationTarget.Global);
       return;
@@ -285,22 +293,30 @@ class Board {
       return;
     }
     const s = this.last.find((x) => x.sessionId === m?.sessionId);
-    if (!s) return;
+    const opening = m?.type === 'openSession' || m?.type === 'openFolder' || m?.type === 'openTranscript';
+    if (!s) {
+      if (opening) log?.warn(`[open] ${m.type} ${m.sessionId}: not in the last read, nothing opened`);
+      return;
+    }
     switch (m.type) {
       case 'openSession':
-        if (!canOpenTab(s)) return;
-        return attempt(T().errTab, () => vscode.commands.executeCommand(CLAUDE_OPEN_SESSION, s.sessionId));
+        if (!canOpenTab(s)) {
+          log?.warn(`[open] openSession "${s.name}" ${s.sessionId}: no Claude tab can open in this window (status ${s.status}, entrypoint ${s.entrypoint}, cwd ${s.cwd})`);
+          return;
+        }
+        if (typeof m.lag === 'number') log?.info(`[open] board: click handled ${m.lag} ms after the click event, button held ${m.held ?? '?'} ms`);
+        return timed('openSession', s, () => attempt(T().errTab, () => vscode.commands.executeCommand(CLAUDE_OPEN_SESSION, s.sessionId)));
       case 'openFolder':
         if (s.cwd)
-          return attempt(T().errFolder, () =>
+          return timed('openFolder', s, () => attempt(T().errFolder, () =>
             vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(s.cwd), { forceNewWindow: true }),
-          );
+          ));
         return;
       case 'openTranscript':
         if (s.transcriptPath)
-          return attempt(T().errTranscript, () =>
+          return timed('openTranscript', s, () => attempt(T().errTranscript, () =>
             vscode.window.showTextDocument(vscode.Uri.file(s.transcriptPath!), { preview: true }),
-          );
+          ));
         return;
       case 'openFile': {
         // Only a file from this session's own list.
@@ -351,8 +367,19 @@ export function start(carried?: Carry): App {
   }
 }
 
+/** Log how long an open took: a slow or silent open shows up in "Claude Sessions" in the Output panel. */
+async function timed(what: string, s: SessionView, f: () => Promise<void>): Promise<void> {
+  const t = Date.now();
+  log?.info(`[open] ${what} "${s.name}" ${s.sessionId}`);
+  await f();
+  const ms = Date.now() - t;
+  (ms > 1500 ? log?.warn : log?.info)?.call(log, `[open] ${what} "${s.name}" took ${ms} ms`);
+}
+
 function startIn(subs: vscode.Disposable[], carried?: Carry): App {
   const ctx = { subscriptions: subs };
+  log = vscode.window.createOutputChannel('Claude Sessions', { log: true });
+  subs.push(log);
   const collector = new Collector();
   ctx.subscriptions.push(collector);
 

@@ -880,6 +880,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // button, so the browser fires no click and the person has to click again.
   // Hold the redraw until the click is done (or 2 s, if the release was lost).
   let pressedAt = 0;
+  let lastSlowReport = 0;
   const pressing = () => pressedAt > 0 && Date.now() - pressedAt < 2000;
 
   function render() {
@@ -896,7 +897,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const focus = holder ? [root, holder.dataset.id, f.dataset.act, f.dataset.file] : null;
     const grpFocus = f && f.dataset && f.dataset.grp; // a group heading (no [data-id] holder)
     const scroll = chatScroll();
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     draw();
+    const dt = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
+    if (dt > 50 && Date.now() - lastSlowReport > 10000) { // a slow redraw delays clicks: tell the extension's log
+      lastSlowReport = Date.now();
+      vscode.postMessage({ type: 'perf', ms: Math.round(dt), rows: (data.sessions || []).length });
+    }
     keepScroll(scroll);
     reportVisible();
     if (focus) {
@@ -914,7 +921,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     pressedAt = 0;
     setTimeout(() => { if (deferred) render(); }, 0); // after the click handler has run
   };
-  document.addEventListener('pointerdown', () => { pressedAt = Date.now(); }, true);
+  let pressStart = 0; // the last press, kept after the release (for the open log)
+  document.addEventListener('pointerdown', () => { pressedAt = pressStart = Date.now(); }, true);
   document.addEventListener('pointerup', released, true);
   document.addEventListener('pointercancel', released, true);
   window.addEventListener('blur', () => { if (pressedAt) released(); });
@@ -1152,7 +1160,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       const go = btn.dataset.go;
       if (go === 'toggleChat') return toggleIn(open, id);
       if (['openSession', 'openFolder', 'openTranscript'].includes(go)) {
-        vscode.postMessage({ type: go, sessionId: id });
+        // lag: from the press (the browser's input time) to here — a busy board shows up in the extension's log
+        const lag = typeof e.timeStamp === 'number' && typeof performance !== 'undefined' ? Math.round(performance.now() - e.timeStamp) : undefined;
+        vscode.postMessage({ type: go, sessionId: id, lag, held: pressStart ? Date.now() - pressStart : undefined });
         openingAt[id] = Date.now();
         render();
         setTimeout(render, OPENING_MS + 50);
