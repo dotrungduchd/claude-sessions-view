@@ -340,7 +340,8 @@ test('18. every option sits in the gear panel: closed on load, the gear or a cli
   r.click('#optsbtn');
   assert.equal(r.els.opts.hidden, false);
   assert.equal(r.els.optsbtn.attrs['aria-expanded'], 'true');
-  assert.equal(r.els.optsbtn.textContent, '⚙️', 'just the gear, open or closed');
+  assert.match(r.html, /<button class="ib" id="optsbtn"[^>]*><svg /, 'a line icon, not an emoji');
+  assert.match(r.html, /<button class="ib" id="infobtn"[^>]*><svg /);
   r.click('#elsewhere');
   assert.equal(r.els.opts.hidden, true, 'a click outside closes it');
   r.click('#optsbtn');

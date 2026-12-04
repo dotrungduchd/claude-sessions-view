@@ -120,7 +120,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .orow > .vol { margin-left: auto; }
   .orow > #clock { margin-right: auto; }
   @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
-  #optsbtn[aria-expanded="true"], #infobtn[aria-expanded="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
+  /* Header icon buttons: quiet line icons, a soft square on hover, filled while their panel is open. */
+  .ib { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 7px;
+    background: none; color: var(--muted); cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
+  .ib svg { width: 17px; height: 17px; }
+  .ib:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+  .ib:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+  .ib[aria-expanded="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); border-color: var(--line); }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
   .seg button { font: inherit; font-size: 12px; padding: 2px 10px; border: 0; background: none; color: var(--muted); cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--btn2-bg); color: var(--btn2-fg); }
@@ -416,9 +422,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 <header>
   <h1 id="h1"></h1>
   <span class="tools">
-    <button class="b small" id="infobtn" aria-expanded="false" aria-controls="infop" aria-haspopup="true">ℹ️</button>
+    <button class="ib" id="infobtn" aria-expanded="false" aria-controls="infop" aria-haspopup="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"></circle><path d="M8 7.25v4"></path><circle cx="8" cy="4.9" r=".55" fill="currentColor" stroke="none"></circle></svg></button>
     <div id="infop" class="opts infop" hidden><span class="summary" id="summary"></span></div>
-    <button class="b small" id="optsbtn" aria-expanded="false" aria-controls="opts" aria-haspopup="true"></button>
+    <button class="ib" id="optsbtn" aria-expanded="false" aria-controls="opts" aria-haspopup="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h5.5M11.5 4.5h2M2.5 11.5h2M8 11.5h5.5"></path><circle cx="9.75" cy="4.5" r="1.75"></circle><circle cx="6.25" cy="11.5" r="1.75"></circle></svg></button>
     <div id="opts" class="opts" hidden>
       <div class="evgrid" id="evgrid" role="group">
         <span class="evh evt" id="evh-when"></span><span class="evh" id="evh-popup"></span><span class="evh" id="evh-sound"></span>
@@ -984,7 +990,6 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     placeOpts();
     $('infobtn').setAttribute('aria-expanded', String(!!state.sum));
     $('infobtn').setAttribute('aria-label', T.info);
-    $('optsbtn').textContent = '⚙️';
     $('optsbtn').setAttribute('aria-expanded', String(!!state.opts));
     $('optsbtn').setAttribute('title', state.opts ? T.optsHide : T.optsShow);
     $('optsbtn').setAttribute('aria-label', state.opts ? T.optsHide : T.optsShow);
