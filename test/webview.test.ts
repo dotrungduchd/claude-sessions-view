@@ -69,7 +69,7 @@ const all = [
 ];
 
 test('1. list layout: one row per session, every state, rows open in place, no runtime error', () => {
-  const { els, errors } = runBoard(all, { open: all.map((s) => s.sessionId) });
+  const { els, errors } = runBoard(all, { open: all.map((s) => s.sessionId), chart: true });
   assert.deepEqual(errors, []);
   const list: string = els.list.innerHTML;
   assert.equal(els.app.className, 'list');
@@ -234,9 +234,9 @@ test('12. list layout: a click on the row opens the session (tab, folder window,
   const { els, errors } = runBoard(sessions, { ...st, layout: 'split' }, 600);
   assert.deepEqual(errors, []);
   const list: string = els.list.innerHTML;
-  const row = (html: string, id: string) => ((html.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '').match(/<button class="row"[^>]*>/) ?? [''])[0];
+  const row = (html: string, id: string) => ((html.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '').match(/<button class="row nc"[^>]*>/) ?? [''])[0];
   // the row is the way in
-  assert.equal(row(list, sid(1)), '<button class="row" data-act="go" data-go="openSession" title="Bấm để mở tab Claude">');
+  assert.equal(row(list, sid(1)), '<button class="row nc" data-act="go" data-go="openSession" title="Bấm để mở tab Claude">');
   assert.match(row(list, sid(3)), /data-go="openFolder"/, 'no Claude tab here: its folder window');
   assert.match(row(list, sid(4)), /data-go="toggleChat"/, 'ended: its chat history');
   // no blue button any more; only what the row cannot do
@@ -255,7 +255,7 @@ test('12. list layout: a click on the row opens the session (tab, folder window,
   assert.doesNotMatch(opened, /data-act="openSession"/, 'list: the row opens the tab, no button for it under the chat');
   const split = runBoard(sessions, { ...st, layout: 'split' }, 1400).els.list.innerHTML as string;
   assert.doesNotMatch(split, /class="quick"/, 'two columns: the buttons are in the right column');
-  assert.match(split, /<button class="row" data-act="row"/, 'two columns: a click on the row still selects it');
+  assert.match(split, /<button class="row nc" data-act="row"/, 'two columns: a click on the row still selects it');
   const right = runBoard(sessions, { ...st, layout: 'split', selected: sid(2) }, 1400).els.detail.innerHTML as string;
   assert.doesNotMatch(right, /toggleChat/, 'the right column is the chat: no button for it');
   assert.match(right, /class="b primary" data-act="openSession"/, 'two columns keep the open-tab button');
@@ -372,14 +372,14 @@ test('20. a click on a list row sends the open and shows "opening…" at once', 
   r.clickAct(sid(1), { act: 'go', go: 'openSession' });
   assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'openSession')), JSON.stringify([{ type: 'openSession', sessionId: sid(1) }]));
   const li = (r.els.list.innerHTML as string).split('<li ').find((x) => x.includes(`data-id="${sid(1)}"`)) ?? '';
-  assert.match(li, /<button class="row opening" data-act="go"/);
+  assert.match(li, /<button class="row nc opening" data-act="go"/);
   assert.match(li, /<div class="t" title="Đang mở…">Đang mở…<\/div>/);
   r.clickAct(sid(2), { act: 'go', go: 'toggleChat' });
   assert.equal(r.posted.filter((m) => m.type === 'openSession').length, 1, 'the chat opens on the board, nothing sent');
 });
 
 test('21. grouped list: needs you, running, idle, ended under headings; one shared time axis; a heading folds its group', () => {
-  const r = runBoard(all, {});
+  const r = runBoard(all, { chart: true });
   assert.deepEqual(r.errors, []);
   const h: string = r.els.list.innerHTML;
   const heads = [...h.matchAll(/data-grp="(\w+)" aria-expanded="true"><svg[\s\S]*?<\/svg>([^<]+) <span class="n">(\d+)/g)].map((m) => m[1] + ':' + m[3]);
@@ -536,3 +536,17 @@ test('25. on screen: the session being viewed gets a ring (no label next to its 
   assert.match(r.html, /:not\(\.scr-focus\) > \.row \.main/, 'an idle session being viewed is not dimmed');
 });
 
+test('26. activity chart: off by default (no chart, no axis, the row keeps three columns); a tick turns it on and is kept', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.els.chart.checked, false);
+  assert.doesNotMatch(r.els.list.innerHTML, /class="lane"|class="axisrow"/);
+  assert.match(r.els.list.innerHTML, /<button class="row nc"/);
+  assert.match(r.html, /\.row\.nc \{ grid-template-columns: 4px minmax\(0, 1fr\) 190px; \}/);
+  r.change('chart', 'on', true);
+  assert.match(r.els.list.innerHTML, /<li class="axisrow"/);
+  assert.match(r.els.list.innerHTML, /<span class="lane"><span class="rib">/);
+  assert.doesNotMatch(r.els.list.innerHTML, /class="row nc/);
+  assert.equal(r.els.chart.checked, true);
+  assert.match(runBoard(all, { chart: true }).els.list.innerHTML, /class="axisrow"/, 'kept in the saved state');
+});

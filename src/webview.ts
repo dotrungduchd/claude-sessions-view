@@ -176,6 +176,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     width: 100%; padding: 12px 12px 12px 0; text-align: left; color: inherit; font: inherit;
     background: none; border: 0; cursor: pointer;
   }
+  .row.nc { grid-template-columns: 4px minmax(0, 1fr) 190px; } /* chart off: its column goes to the name and question */
   /* The row and its button bar light up together, so the buttons sit inside the hover, not on its edge. */
   li:hover > .row, li:hover > .quick { background: var(--hover); }
   .row.opening { cursor: progress; }
@@ -410,13 +411,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   /* Narrow list column (two columns, or a narrow tab): drop the activity bars. After the base rules so it wins. */
   @container (max-width: 640px) {
-    .row { grid-template-columns: 4px minmax(0, 1fr) 150px; gap: 0 12px; }
+    .row, .row.nc { grid-template-columns: 4px minmax(0, 1fr) 150px; gap: 0 12px; }
     .lane { display: none; }
     li.axisrow { display: none; }
   }
   @media (max-width: 760px) {
     body { padding: 18px 16px 0; }
-    .row { grid-template-columns: 4px minmax(0, 1fr) 110px; }
+    .row, .row.nc { grid-template-columns: 4px minmax(0, 1fr) 110px; }
     .lane { display: none; }
     li.axisrow { display: none; }
   }
@@ -451,6 +452,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       </div>
       <span class="orow"><span class="evl" id="vol-l"></span><input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05"><span id="volv" class="volv"></span></span>
       <label class="orow cuterow"><input type="checkbox" id="cute"><span class="evl" id="cute-l"></span></label>
+      <label class="orow cuterow"><input type="checkbox" id="chart"><span class="evl" id="chart-l"></span></label>
       <hr class="osep">
       <span class="seg" id="seg-layout" role="group">
         <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
@@ -488,7 +490,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   let events = { done: { popup: true, sound: true }, waiting: { popup: true, sound: true } };
   const okVol = (v) => typeof v === 'number' && v >= 0.1 && v <= 2;
   let volume = 1; // claudeSessions.soundVolume: afplay's -v, 1 = the system sound as is
-  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460, cute: true }, vscode.getState() || {});
+  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460, cute: true, chart: false }, vscode.getState() || {});
   state.opts = false; state.sum = false; // the panels open on demand, never on load
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
@@ -498,7 +500,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // seen[id] = the idle time the person has looked at; a later idle time = finished and not yet seen.
   const seen = Object.assign({}, state.seen || {});
   let filter = state.filter || 'all';
-  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], cute: !!state.cute, selected: state.selected, leftW: state.leftW });
+  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], cute: !!state.cute, chart: !!state.chart, selected: state.selected, leftW: state.leftW });
   let data = { now: Date.now(), sessions: [] };
   let receivedAt = Date.now();
   let gotData = false;
@@ -507,7 +509,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', chart: 'Biểu đồ hoạt động 6 giờ', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
@@ -538,7 +540,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', chart: 'Activity chart (6 hours)', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
@@ -778,8 +780,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const go = wayIn(s);
     const isOpening = !pick && Date.now() - (openingAt[s.sessionId] || 0) < OPENING_MS;
     if (isOpening) t = L().opening; // the click is seen at once, before the tab shows
-    return (pick ? '<button class="row" data-act="row" aria-expanded="' + selected + '">'
-      : '<button class="row' + (isOpening ? ' opening' : '') + '" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '">') +
+    const nc = state.chart ? '' : ' nc'; // no chart: its column goes to the name and question
+    return (pick ? '<button class="row' + nc + '" data-act="row" aria-expanded="' + selected + '">'
+      : '<button class="row' + nc + (isOpening ? ' opening' : '') + '" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '">') +
       '<span class="mark"></span>' +
       '<span class="main">' +
         // Badges: the repositories whose code the session changed (not the folder it was opened in); none before any edit.
@@ -788,7 +791,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
         (s.lastAction ? '<div class="action">' + (s.lastActionReply ? L().replyPrefix : '') + esc(s.lastAction) + (s.lastActionAt ? ', ' + esc(L().ago(ago(s.lastActionAt, now))) : '') + '</div>' : '') +
         (s.conflicts && s.conflicts.length ? '<div class="conflict">' + L().conflict(esc(s.conflicts[0].with.join(', ')), esc(rel(s.conflicts[0].file, s.cwd)), s.conflicts.length - 1) + '</div>' : '') +
       '</span>' +
-      '<span class="lane"><span class="rib">' + bars(s.activity) + '</span></span>' +
+      (state.chart ? '<span class="lane"><span class="rib">' + bars(s.activity) + '</span></span>' : '') +
       '<span class="state"><div class="s" title="' + esc(st) + '">' + esc(st) + '</div><div class="t" title="' + esc(t) + '">' + esc(t) + '</div>' + (s.tokensToday ? '<div class="tok">' + esc(L().tokToday(num(tokTotal(s.tokensToday)))) + '</div>' : '') + '</span>' +
     '</button>';
   }
@@ -1032,6 +1035,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('vol-l').textContent = T.volLabel;
     $('cute-l').textContent = T.cute;
     $('cute').checked = !!state.cute;
+    $('chart-l').textContent = T.chart;
+    $('chart').checked = !!state.chart;
     for (const ev of EVS) for (const ch of CHS) {
       const box = $('ev-' + ev + '-' + ch);
       box.checked = events[ev][ch];
@@ -1135,7 +1140,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
         (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : quickHtml(s)) + '</li>';
     };
     // All sessions: grouped under headings, a folded group shows its names on one line. A filter shows one group: no headings.
-    let html = list.length ? axisHtml(now) : '';
+    let html = list.length && state.chart ? axisHtml(now) : '';
     if (filter !== 'all') html += list.map(rowLi).join('');
     else {
       const byGroup = new Map();
@@ -1318,6 +1323,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     }
     if (e.target && e.target.id === 'cute') { // the little characters: kept in the board's own state
       state.cute = !!e.target.checked;
+      save();
+      render();
+      return;
+    }
+    if (e.target && e.target.id === 'chart') { // the activity chart: off by default, kept in the board's own state
+      state.chart = !!e.target.checked;
       save();
       render();
       return;
