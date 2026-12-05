@@ -3,7 +3,8 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { HEARTBEAT_MS, placeSessions, privateDir, readWindows, tabTitle, WindowTabs, writePrivate } from '../src/tabs';
+import { stillSameProcess } from '../src/sessions';
+import { CLOSE_TTL_MS, HEARTBEAT_MS, placeSessions, privateDir, readWindows, requestClose, tabsOf, tabTitle, takeCloseRequests, WindowTabs, writePrivate } from '../src/tabs';
 
 const S = [
   { sessionId: 'a', name: 'review prod watch', cwd: '/w/ass-api' },
@@ -82,4 +83,55 @@ test('4. windows: files of closed or silent windows are removed, broken ones ski
   assert.equal(fs.statSync(f).mode & 0o077, 0);
   fs.rmSync(pd, { recursive: true, force: true });
   fs.rmSync(victim, { force: true });
+});
+
+test('5. close: a session\'s tabs are found in every window, shown or hidden, by exact title; ambiguous and ended sessions have none', () => {
+  const A = win(11, ['/w/ass-api'], [
+    { label: 'review prod watch', visible: false },
+    { label: 'daily job', visible: true },
+  ]);
+  const B = win(12, ['/w/ass-api'], [{ label: 'review prod watch ', visible: true }]); // padded duplicate title
+  assert.deepEqual(tabsOf('a', S, [A, B]), [{ pid: 11, label: 'review prod watch' }, { pid: 12, label: 'review prod watch ' }]);
+  assert.deepEqual(tabsOf('d', S, [A, B]), []); // two sessions named "daily job": no guess
+  assert.deepEqual(tabsOf('g', S, [A, B]), []); // ended
+  // an ended session's tab left open under the same title (padded) next to the live one: neither is closed
+  const C = win(13, ['/w/ass-api'], [{ label: 'review prod watch', visible: true }, { label: 'review prod watch ', visible: false }]);
+  assert.deepEqual(tabsOf('a', S, [C]), []);
+});
+
+test('7. before a signal: only the same process, by a fresh ps; no start time or a failing ps refuses', () => {
+  const procStart = '2026-12-05 03:00:00';
+  const at = (local: string) => () => local;
+  const f = { pid: process.pid, sessionId: 'a', procStart } as any;
+  const same = new Date(Date.parse(procStart + ' UTC')).toString().slice(0, 24); // ps prints local time
+  assert.equal(stillSameProcess(f, at(same)), true);
+  assert.equal(stillSameProcess(f, at('Mon Jan  1 00:00:00 2024')), false, 'pid reused by another process');
+  assert.equal(stillSameProcess({ ...f, procStart: undefined }, at(same)), false, 'no start time: never signalled');
+  assert.equal(stillSameProcess(f, () => { throw new Error('ps failed'); }), false, 'ps failed: never signalled');
+  assert.equal(stillSameProcess({ ...f, pid: 2 ** 22 + 12345 }, at(same)), false, 'gone');
+});
+
+test('6. close requests: only the addressed window takes them, once; old or broken ones are dropped', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csv-close-'));
+  try {
+    const now = Date.now();
+    requestClose(21, 'review prod watch', dir, now);
+    requestClose(22, 'sound toggle', dir, now);
+    requestClose(21, 'old one', dir, now - CLOSE_TTL_MS - 1);
+    fs.writeFileSync(path.join(dir, 'close-21-ab.json'), '{broken');
+    assert.deepEqual(takeCloseRequests(21, dir, now), ['review prod watch']);
+    assert.deepEqual(takeCloseRequests(21, dir, now), []); // read once
+    assert.deepEqual(takeCloseRequests(22, dir, now), ['sound toggle']);
+    assert.deepEqual(fs.readdirSync(dir).filter((n) => n.startsWith('close-21-')), [], 'taken, old and broken ones are all removed');
+    fs.symlinkSync(path.join(dir, 'nowhere'), path.join(dir, 'close-21-cd.json'));
+    assert.deepEqual(takeCloseRequests(21, dir, now), [], 'a link is never read');
+    requestClose(23, 'never taken', dir, now); // its window is gone
+    const old = path.join(dir, fs.readdirSync(dir).find((n) => n.startsWith('close-23-'))!);
+    const t = (now - 3 * CLOSE_TTL_MS) / 1000;
+    fs.utimesSync(old, t, t);
+    readWindows(dir, () => true, now);
+    assert.equal(fs.existsSync(old), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

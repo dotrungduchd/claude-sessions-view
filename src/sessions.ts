@@ -241,6 +241,22 @@ export function sameProcess(s: SessionFile, startMs: number | undefined): boolea
   return [utc, local].some((t) => !Number.isNaN(t) && Math.abs(t - startMs) <= 3000);
 }
 
+/**
+ * Before a signal: the pid still runs the very process that wrote this file, checked by a fresh `ps` of that
+ * pid. Stricter than livePids: no cached snapshot when `ps` fails, and a file without a start time is refused.
+ */
+export function stillSameProcess(f: SessionFile, run: (pid: number) => string = psStartOf): boolean {
+  if (!f.procStart || !isAlive(f.pid)) return false;
+  try {
+    const t = Date.parse(run(f.pid).trim());
+    return !Number.isNaN(t) && sameProcess(f, t);
+  } catch {
+    return false;
+  }
+}
+const psStartOf = (pid: number) =>
+  execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000, env: { ...process.env, LC_ALL: 'C' } });
+
 export function livePids(sessions: SessionFile[], snap = psSnapshot()): Set<number> {
   const starts = processStarts(sessions.map((s) => s.pid), snap);
   return new Set(sessions.filter((s) => isAlive(s.pid) && sameProcess(s, starts.get(s.pid))).map((s) => s.pid));

@@ -550,3 +550,14 @@ test('26. activity chart: off by default (no chart, no axis, the row keeps three
   assert.equal(r.els.chart.checked, true);
   assert.match(runBoard(all, { chart: true }).els.list.innerHTML, /class="axisrow"/, 'kept in the saved state');
 });
+
+test('27. close session: a button with the others for every live session (not ended ones); a click asks the extension', () => {
+  const r = runBoard([{ ...base }, { ...base, sessionId: sid(2), status: 'dead' }], { open: [sid(1), sid(2)] });
+  assert.deepEqual(r.errors, []);
+  const h: string = r.els.list.innerHTML;
+  const li = (id: string) => h.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '';
+  assert.match(li(sid(1)), /<button class="b stop" data-act="closeSession" title="Đóng tab Claude của session này và dừng nó \(hội thoại vẫn còn\)">Đóng session<\/button><\/div>/);
+  assert.doesNotMatch(li(sid(2)), /closeSession/, 'ended: nothing to close');
+  r.clickAct(sid(1), { act: 'closeSession' });
+  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'closeSession')), JSON.stringify([{ type: 'closeSession', sessionId: sid(1) }]));
+});

@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { collect, SessionView, TranscriptReader } from './sessions';
+import { collect, readSessionFiles, SessionView, stillSameProcess, TranscriptReader } from './sessions';
 import { boardHtml } from './webview';
 import { cachePath, loadCache, saveCache, scan, totals, UsageTotals } from './usage';
-import { EDITOR_ENTRYPOINT, HEARTBEAT_MS, placeSessions, readWindows, tabsDir, WindowTabs, writePrivate } from './tabs';
+import { EDITOR_ENTRYPOINT, HEARTBEAT_MS, placeSessions, readWindows, requestClose, tabsDir, tabsOf, takeCloseRequests, WindowTabs, writePrivate } from './tabs';
 import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
 
 const VIEW_TYPE = 'claudeSessions.board';
@@ -40,6 +40,8 @@ const TEXT = {
   vi: {
     errTab: 'Không mở được tab Claude', errFolder: 'Không mở được thư mục', errTranscript: 'Không mở được file hội thoại', errFile: 'Không mở được file',
     copied: 'Đã sao chép session id', reply: 'Trả lời: ',
+    errClose: 'Không đóng được session', closed: (name: string) => `Đã đóng session "${name}"`, closeYes: 'Đóng session',
+    closeAsk: (name: string) => `Đóng tab và dừng Claude "${name}"? Session này có thể đang làm dở (hoặc là job / session terminal). Hội thoại vẫn còn, có thể mở lại sau.`,
     barWaiting: (n: number) => `$(bell) Claude ${n} chờ bạn duyệt`, barBusy: (n: number) => `$(pulse) Claude ${n} đang làm`, barIdle: (n: number) => `$(circle-outline) Claude ${n} rảnh`,
     none: 'Không có session nào', noteWaiting: ' — chờ bạn duyệt', noteBg: ' — việc nền đang chạy', clickToOpen: 'Bấm để mở bảng',
     openTab: 'Mở tab Claude', openBoard: 'Mở bảng', mute: 'Tắt báo session này',
@@ -50,6 +52,8 @@ const TEXT = {
   en: {
     errTab: 'Could not open the Claude tab', errFolder: 'Could not open the folder', errTranscript: 'Could not open the transcript', errFile: 'Could not open the file',
     copied: 'Session id copied', reply: 'Reply: ',
+    errClose: 'Could not close the session', closed: (name: string) => `Closed session "${name}"`, closeYes: 'Close session',
+    closeAsk: (name: string) => `Close the tab and stop Claude "${name}"? It may be in the middle of work (or is a job / terminal session). The conversation is kept and can be resumed.`,
     barWaiting: (n: number) => `$(bell) Claude ${n} waiting for you`, barBusy: (n: number) => `$(pulse) Claude ${n} working`, barIdle: (n: number) => `$(circle-outline) Claude ${n} idle`,
     none: 'No sessions', noteWaiting: ' — waiting for you', noteBg: ' — background work running', clickToOpen: 'Click to open the board',
     openTab: 'Open Claude tab', openBoard: 'Open board', mute: 'Mute this session',
@@ -387,10 +391,53 @@ class Board {
         if (e) return attempt(T().errFile, () => vscode.window.showTextDocument(vscode.Uri.file(e.file), { preview: true }));
         return;
       }
+      case 'closeSession':
+        return attempt(T().errClose, () => this.closeSession(s));
       case 'copyId':
         await vscode.env.clipboard.writeText(s.sessionId);
         void vscode.window.setStatusBarMessage(T().copied, 2000);
         return;
+    }
+  }
+
+  private closing = new Set<string>();
+  /** Close the session's Claude tabs (in whichever window holds them), then stop its process. */
+  private async closeSession(s: SessionView): Promise<void> {
+    if (s.status === 'dead' || this.closing.has(s.sessionId)) return; // a second click while the first is under way: ignored
+    this.closing.add(s.sessionId);
+    try {
+      const file = () => readSessionFiles(path.join(claudeDir(), 'sessions')).find((x) => x.sessionId === s.sessionId && x.pid === s.pid);
+      const now = file(); // the status right now, not the one of the last read
+      const idle = now?.status === 'idle' && !s.background && !s.maybeWaiting && s.entrypoint === EDITOR_ENTRYPOINT;
+      if (!idle) { // work under way, a job, or a terminal session: ask first
+        const yes = await vscode.window.showWarningMessage(T().closeAsk(s.name), { modal: true }, T().closeYes);
+        if (yes !== T().closeYes) return;
+      }
+      const tabs = tabsOf(s.sessionId, this.last, readWindows(), realLower);
+      log?.info(`[close] "${s.name}" ${s.sessionId} pid ${s.pid}: ${tabs.length} tab(s)`);
+      for (const t of tabs) {
+        try {
+          if (t.pid === process.pid) await closeClaudeTabs([t.label]);
+          else requestClose(t.pid, t.label);
+        } catch (e) {
+          log?.warn(`[close] tab "${t.label}" in window ${t.pid}: ${e instanceof Error ? e.message : e}`); // the process is still stopped
+        }
+      }
+      // Then the process: after its tab had time to close (closing the tab may already end it).
+      await new Promise((r) => setTimeout(r, tabs.length ? 1500 : 0));
+      const f = file();
+      if (f && stillSameProcess(f)) { // a reused pid, or no way to tell, is never signalled
+        try {
+          process.kill(f.pid, 'SIGTERM');
+          log?.info(`[close] "${s.name}": stopped pid ${f.pid}`);
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; // ended on its own meanwhile: done
+        }
+      } else log?.info(`[close] "${s.name}": process already gone or not ours to signal`);
+      void vscode.window.setStatusBarMessage(T().closed(s.name), 3000);
+      this.collector.tick();
+    } finally {
+      this.closing.delete(s.sessionId);
     }
   }
 
@@ -442,6 +489,13 @@ async function timed(what: string, s: SessionView, f: () => Promise<void>): Prom
 
 const CLAUDE_TAB = /claudeVSCodePanel$/;
 
+/** Close this window's Claude tabs with these exact titles. */
+async function closeClaudeTabs(labels: string[]): Promise<void> {
+  const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) =>
+    t.input instanceof vscode.TabInputWebview && CLAUDE_TAB.test(t.input.viewType) && labels.includes(t.label));
+  if (tabs.length) await vscode.window.tabGroups.close(tabs);
+}
+
 /**
  * Tell the board (in whichever window it is) which Claude tabs this window shows, and which one was focused
  * last. Written on every tab or window-focus change.
@@ -476,9 +530,31 @@ function publishTabs(subs: vscode.Disposable[]): void {
     } catch (e) {
       log?.warn(`[tabs] ${e instanceof Error ? e.message : e}`);
     }
+    if (watch && !fs.existsSync(tabsDir())) { watch.close(); watch = undefined; } // a watch on a removed folder goes silent
+    arm();
+    take(); // also on the heartbeat, should a watch event be missed
   };
   const soon = () => {
     if (!timer) timer = setTimeout(write, 150); // a burst of tab events: one write
+  };
+  // Tabs the board (in another window) asked this window to close.
+  let watch: fs.FSWatcher | undefined;
+  const take = () => {
+    const labels = takeCloseRequests();
+    if (labels.length) {
+      log?.info(`[close] closing ${labels.length} tab(s) asked by the board`);
+      void closeClaudeTabs(labels).then(undefined, (e) => log?.warn(`[close] ${e instanceof Error ? e.message : e}`));
+    }
+  };
+  const arm = () => {
+    if (watch) return;
+    try {
+      watch = fs.watch(tabsDir(), take);
+      watch.on('error', () => { watch?.close(); watch = undefined; }); // folder removed: armed again at the next write
+      take();
+    } catch {
+      watch = undefined;
+    }
   };
   subs.push(
     vscode.window.tabGroups.onDidChangeTabs(soon),
@@ -488,7 +564,7 @@ function publishTabs(subs: vscode.Disposable[]): void {
     (() => { const h = setInterval(soon, HEARTBEAT_MS); return { dispose: () => clearInterval(h) }; })(), // a heartbeat: the board drops files that stop being rewritten
     // Not removed here: new code starts before the old one stops and has already written the same file.
     // A closed window's file goes when the board sees its process is gone.
-    { dispose: () => { if (timer) clearTimeout(timer); } },
+    { dispose: () => { if (timer) clearTimeout(timer); watch?.close(); watch = undefined; } },
   );
   write();
 }

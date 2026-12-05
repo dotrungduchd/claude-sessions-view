@@ -79,8 +79,12 @@ export function readWindows(dir = tabsDir(), isAlive = alive, now = Date.now()):
     const file = path.join(dir, n);
     try {
       const st = fs.lstatSync(file);
-      if (n.endsWith('.tmp')) {
+      if (n.endsWith('.tmp') || n.endsWith('.taken')) {
         if (now - st.mtimeMs > 3600e3) fs.rmSync(file, { force: true }); // left by a crash between write and rename
+        continue;
+      }
+      if (/^close-\d+-[0-9a-f]+\.json$/.test(n)) {
+        if (now - st.mtimeMs > 2 * CLOSE_TTL_MS) fs.rmSync(file, { force: true }); // its window never took it
         continue;
       }
       if (!/^tabs-\d+\.json$/.test(n) || !st.isFile()) continue; // never a FIFO or a link
@@ -98,20 +102,16 @@ export function readWindows(dir = tabsDir(), isAlive = alive, now = Date.now()):
   return out;
 }
 
+type Tabbed = Array<{ sessionId: string; name: string; cwd: string; status?: string; entrypoint?: string }>;
+
 /**
- * Sessions on screen. "focus": the Claude tab focused most recently across the windows, still shown;
- * "visible": a Claude tab shown in some window. A tab matches the one session of that window's folders
- * whose name gives its title; when two do, neither is marked (no guessing).
+ * Which session a window's tab belongs to: the one session of that window's folders whose name gives the
+ * tab's title. When two do, none (no guessing).
  */
-export function placeSessions(
-  sessions: Array<{ sessionId: string; name: string; cwd: string; status?: string; entrypoint?: string }>,
-  wins: WindowTabs[],
-  norm: (p: string) => string = (p) => p,
-): Map<string, Screen> {
-  const res = new Map<string, Screen>();
+export function tabMatcher(sessions: Tabbed, norm: (p: string) => string = (p) => p): (w: WindowTabs, label: string) => string | undefined {
   // Only live sessions of the editor extension have a Claude tab (not ended ones, jobs or terminal sessions).
   const tabbed = sessions.filter((s) => s.status !== 'dead' && (!s.entrypoint || s.entrypoint === EDITOR_ENTRYPOINT) && s.cwd);
-  const match = (w: WindowTabs, label: string) => {
+  return (w, label) => {
     const l = label.trimEnd(); // the Claude extension pads duplicate titles with spaces
     const named = tabbed.filter((s) => tabTitle(s.name) === l).map((s) => ({ s, c: norm(s.cwd) }));
     const under = (f: string, c: string) => c === f || c.startsWith(f.endsWith(path.sep) ? f : f + path.sep);
@@ -120,6 +120,15 @@ export function placeSessions(
     const hits = exact.length ? exact : named.filter(({ c }) => w.folders.some((f) => under(f, c)));
     return hits.length === 1 ? hits[0].s.sessionId : undefined;
   };
+}
+
+/**
+ * Sessions on screen. "focus": the Claude tab focused most recently across the windows, still shown;
+ * "visible": a Claude tab shown in some window.
+ */
+export function placeSessions(sessions: Tabbed, wins: WindowTabs[], norm: (p: string) => string = (p) => p): Map<string, Screen> {
+  const res = new Map<string, Screen>();
+  const match = tabMatcher(sessions, norm);
   for (const w of wins) for (const t of w.tabs) if (t.visible) {
     const id = match(w, t.label);
     if (id) res.set(id, 'visible');
@@ -130,4 +139,62 @@ export function placeSessions(
     if (id) res.set(id, 'focus');
   }
   return res;
+}
+
+/**
+ * The Claude tab of one session in each window that has it, shown or not: the window's pid and the tab's exact
+ * title. A window with two tabs that both match (an ended session's tab left open under the same title, padded)
+ * gives none: closing the wrong one is worse than closing none.
+ */
+export function tabsOf(sessionId: string, sessions: Tabbed, wins: WindowTabs[], norm: (p: string) => string = (p) => p): Array<{ pid: number; label: string }> {
+  const match = tabMatcher(sessions, norm);
+  const out: Array<{ pid: number; label: string }> = [];
+  for (const w of wins) {
+    const hits = w.tabs.filter((t) => match(w, t.label) === sessionId);
+    if (hits.length === 1) out.push({ pid: w.pid, label: hits[0].label });
+  }
+  return out;
+}
+
+/** A close request older than this is ignored (the window was busy or gone; the person has moved on). */
+export const CLOSE_TTL_MS = 30e3;
+const closeName = (pid: number) => new RegExp('^close-' + pid + '-[0-9a-f]+\\.json$');
+
+/** Ask the window with this pid to close its Claude tab with this exact title. */
+export function requestClose(pid: number, label: string, dir = tabsDir(), now = Date.now()): void {
+  writePrivate(path.join(dir, 'close-' + pid + '-' + crypto.randomBytes(4).toString('hex') + '.json'), JSON.stringify({ label, at: now }));
+}
+
+/** The tab titles other windows asked this window to close; each request is read once and removed. */
+export function takeCloseRequests(pid = process.pid, dir = tabsDir(), now = Date.now()): string[] {
+  const out: string[] = [];
+  let names: string[];
+  try {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || (process.getuid && st.uid !== process.getuid())) return [];
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const mine = closeName(pid);
+  for (const n of names) {
+    if (!mine.test(n)) continue;
+    const file = path.join(dir, n);
+    const taken = file + '.' + crypto.randomBytes(4).toString('hex') + '.taken';
+    try {
+      if (!fs.lstatSync(file).isFile()) continue; // never a FIFO or a link
+      fs.renameSync(file, taken); // one taker only (old and new code run side by side during a reload)
+    } catch {
+      continue; // taken by the other copy of this window's code
+    }
+    try {
+      const r = JSON.parse(fs.readFileSync(taken, 'utf8'));
+      if (typeof r?.label === 'string' && typeof r.at === 'number' && Math.abs(now - r.at) < CLOSE_TTL_MS) out.push(r.label);
+    } catch {
+      /* broken: dropped */
+    } finally {
+      fs.rmSync(taken, { force: true });
+    }
+  }
+  return out;
 }
