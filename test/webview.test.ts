@@ -561,3 +561,9 @@ test('27. close session: a button with the others for every live session (not en
   r.clickAct(sid(1), { act: 'closeSession' });
   assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'closeSession')), JSON.stringify([{ type: 'closeSession', sessionId: sid(1) }]));
 });
+
+test('28. one column: an open chat is short (40% of the height, 220–420 px) and scrolls; two columns keep the full height', () => {
+  const r = runBoard(all, {});
+  assert.match(r.html, /\.chat \{[^}]*max-height: clamp\(220px, 40vh, 420px\); \}/);
+  assert.match(r.html, /#app\.split \.detail \.chat \{ flex: 1; min-height: 0; max-height: none; \}/);
+});

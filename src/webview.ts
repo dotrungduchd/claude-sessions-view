@@ -328,7 +328,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .turn.claude .who { color: var(--claude); font-weight: 600; }
   .turn.pending { border-left-color: var(--line); }
   /* Chat */
-  .chat { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 12px 4px 12px 0; border-top: 1px solid var(--line); max-height: 65vh; }
+  .chat { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 12px 4px 12px 0; border-top: 1px solid var(--line); max-height: clamp(220px, 40vh, 420px); }
   #app.split #right { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
   #app.split #detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   #app.split .detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
