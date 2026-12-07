@@ -119,6 +119,7 @@ For each event, choose in **⚙** what it does. You can pick both, one or neithe
 
 - **Popup**: a Cursor/VS Code notification. It has a button to open the session, and one to mute that session for good.
 - **Read aloud**: the Mac says *"Work done."* or *"Work needs you."*.
+- **Telegram**: a message to your Telegram chat. It is off until you set it up (see below).
 
 More about spoken notifications:
 
@@ -128,6 +129,25 @@ More about spoken notifications:
 
 When several windows are open, only one of them notifies.
 
+### Telegram
+
+Set it up in **⚙ → Set up Telegram**. The board asks for three things, then sends a test message:
+
+1. **Bot token**, from [@BotFather](https://t.me/BotFather). Send `/start` to your bot first.
+2. **Chat id**: yours comes from [@userinfobot](https://t.me/userinfobot). A group id is negative.
+3. **Route**:
+   - **Your relay**, for example a Cloudflare Worker. It takes the Bot API's own request, `/bot<token>/sendMessage`, and passes it on to Telegram. Use this where `api.telegram.org` is blocked. Its key is sent in the `X-Proxy-Secret` header.
+   - **A proxy**: `socks5://`, `http://` or `https://host:port`, with an optional `user:pass@`. A Telegram MTProto link (`tg://proxy?…&secret=…`) does not work: it only serves the Telegram apps.
+   - **Direct** to `api.telegram.org`.
+
+Secrets and limits:
+
+- The bot token, the relay key and the proxy password are kept in the editor's secret store. They are never written to the settings and never shown in logs or errors.
+- The settings themselves (chat id, relay, proxy) only come from your own user settings. A repository's `.vscode/settings.json` cannot change where the secrets go.
+- A message holds the session's name, its project and its state. It never includes what Claude or you wrote.
+- A send that fails before the request leaves the machine is tried up to three times. After that it is only logged.
+- **Change** on the same row lets you change the setup or remove it. **Send test** checks the route.
+
 ## Settings
 
 The board writes these settings itself. You can also edit them in the settings UI.
@@ -136,7 +156,10 @@ The board writes these settings itself. You can also edit them in the settings U
 |---|---|---|
 | `claudeSessions.claudeDir` | `~/.claude` | Claude config directory to read. |
 | `claudeSessions.refreshSeconds` | `5` | How often the board re-reads the session files while it is visible (minimum 2). |
-| `claudeSessions.notifyEvents` | all `true` | Per event, popup and read-aloud: keys `done.popup`, `done.sound`, `waiting.popup`, `waiting.sound`. |
+| `claudeSessions.notifyEvents` | popup and read-aloud `true`, Telegram `false` | Per event and channel: keys `done.popup`, `done.sound`, `done.telegram`, `waiting.popup`, `waiting.sound`, `waiting.telegram`. |
+| `claudeSessions.telegram.chatId` | empty | Telegram chat that gets the messages. Set up on the board. |
+| `claudeSessions.telegram.relay` | empty | Your relay's address (`https://…`), if messages go through one. |
+| `claudeSessions.telegram.proxy` | empty | Proxy for Telegram, if messages go through one. The password is not kept here. |
 | `claudeSessions.soundVolume` | `1` | Volume of the spoken notification: `0.1` (quiet) to `2` (loud). |
 | `claudeSessions.notifyMuted` | `[]` | Session names or ids that never notify. |
 | `claudeSessions.language` | `auto` | `auto` (the editor's language), `en` or `vi`. |
@@ -152,7 +175,12 @@ These settings stay in the board itself, not in the editor settings:
 
 ## How it works
 
-The extension only reads local files. It makes no network calls and sends nothing anywhere.
+The extension reads local files. It writes only small files in the system temp directory:
+- the token totals cache and each window's open Claude tabs, readable by your user only;
+- a marker per notification, so that only one window notifies;
+- the spoken notification's sound file, removed once played.
+
+Its only network call is the Telegram message, and only once you have set Telegram up.
 
 - `~/.claude/sessions/<pid>.json` gives each running session's id, folder, name and status (`busy`, `idle` or `waiting`).
   - The board checks that the process is still alive and is the same process; a reused pid counts as ended.
