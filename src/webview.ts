@@ -457,6 +457,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
         <span class="evl" id="evl-waiting"></span><input type="checkbox" id="ev-waiting-popup"><input type="checkbox" id="ev-waiting-sound"><input type="checkbox" id="ev-waiting-telegram">
       </div>
       <span class="orow tgrow"><span class="evl tgst" id="tg-st"></span><button class="b small" id="tgset"></button><button class="b small" id="tgtest"></button></span>
+      <span class="orow"><button class="b small" id="ntest"></button></span>
       <span class="orow"><span class="evl" id="vol-l"></span><input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05"><span id="volv" class="volv"></span></span>
       <label class="orow cuterow"><input type="checkbox" id="cute"><span class="evl" id="cute-l"></span></label>
       <label class="orow cuterow"><input type="checkbox" id="chart"><span class="evl" id="chart-l"></span></label>
@@ -519,7 +520,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', chart: 'Biểu đồ hoạt động 6 giờ', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
-      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', tgOn: 'Telegram: đã cài', tgOff: 'Telegram: chưa cài', tgSetup: 'Cài Telegram', tgChange: 'Đổi', tgTest: 'Gửi thử', tgFirst: 'Cài Telegram trước (nút bên dưới)', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
+      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', tgOn: 'Telegram: đã cài', tgOff: 'Telegram: chưa cài', tgSetup: 'Cài Telegram', tgChange: 'Đổi', tgTest: 'Gửi thử', tgFirst: 'Cài Telegram trước (nút bên dưới)', ntest: 'Thử thông báo', ntestTip: 'Chạy ngay các kênh đang tick cho "Session xong việc": popup, đọc to, Telegram', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
       ago: (x) => x + ' trước', million: ' tr', billion: ' tỷ', thousand: ' k', decimal: ',',
@@ -550,7 +551,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', chart: 'Activity chart (6 hours)', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
-      reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', tgOn: 'Telegram: set up', tgOff: 'Telegram: not set up', tgSetup: 'Set up Telegram', tgChange: 'Change', tgTest: 'Send test', tgFirst: 'Set up Telegram first (button below)', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
+      reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', tgOn: 'Telegram: set up', tgOff: 'Telegram: not set up', tgSetup: 'Set up Telegram', tgChange: 'Change', tgTest: 'Send test', tgFirst: 'Set up Telegram first (button below)', ntest: 'Test notifications', ntestTip: 'Run every channel ticked for "A session finishes" now: popup, read aloud, Telegram', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
       ago: (x) => x + ' ago', million: 'M', billion: 'B', thousand: 'k', decimal: '.',
@@ -1061,6 +1062,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('tgset').textContent = tgReady ? T.tgChange : T.tgSetup;
     $('tgtest').textContent = T.tgTest;
     $('tgtest').hidden = !tgReady;
+    $('ntest').textContent = T.ntest;
+    $('ntest').title = T.ntestTip;
     const vol = $('vol');
     vol.setAttribute('aria-label', T.volume);
     vol.setAttribute('title', T.volume);
@@ -1334,6 +1337,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   $('reload').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
   $('tgset').addEventListener('click', () => vscode.postMessage({ type: 'tgSetup' }));
   $('tgtest').addEventListener('click', () => vscode.postMessage({ type: 'tgTest' }));
+  $('ntest').addEventListener('click', () => vscode.postMessage({ type: 'notifyTest' }));
   document.addEventListener('change', (e) => {
     const evm = e.target && /^ev-(done|waiting)-(popup|sound|telegram)$/.exec(e.target.id || '');
     if (evm) {

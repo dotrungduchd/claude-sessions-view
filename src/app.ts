@@ -50,6 +50,7 @@ const TEXT = {
     tgRouteAsk: 'Tin đi đường nào? (mạng công ty chặn api.telegram.org)', tgViaRelay: 'Qua relay của bạn (vd. Cloudflare Worker)', tgViaProxy: 'Qua proxy SOCKS5 / HTTP', tgViaDirect: 'Gọi thẳng api.telegram.org',
     tgRelayAsk: 'Địa chỉ relay: https://… (relay nhận /bot<token>/sendMessage như Telegram).', tgBadRelay: 'Relay dạng https://host (không user, không ?query)',
     tgRelayKeyAsk: 'Khoá relay (gửi trong header X-Proxy-Secret), cất trong kho bí mật. Để trống nếu relay không cần khoá.', tgRelayKeyKeep: 'Khoá relay mới, hoặc để trống để giữ khoá đang có.',
+    testPopup: 'Claude Sessions: popup thử. Popup chạy.', testVoice: 'đọc to ✓', testChime: 'đọc to ✗ (chỉ có tiếng chuông)', testNoSound: 'đọc to ✗ (không phát được âm thanh)', testNone: 'chưa tick kênh nào cho "Session xong việc"',
     tgBadKey: 'Khoá chỉ gồm ký tự ASCII nhìn thấy được, không xuống dòng', tgChange: 'Đổi cài đặt Telegram', tgRemove: 'Gỡ Telegram (xoá token, chat id, proxy)', tgRemoved: 'Đã gỡ Telegram.',
     tgSent: 'Đã gửi tin thử qua Telegram.', tgSending: 'Đang gửi tin thử qua Telegram…', tgFailed: (m: string) => `Không gửi được Telegram: ${m}`,
     errClose: 'Không đóng được session', closed: (name: string) => `Đã đóng session "${name}"`, closeYes: 'Đóng session',
@@ -72,6 +73,7 @@ const TEXT = {
     tgRouteAsk: 'How should messages go? (some networks block api.telegram.org)', tgViaRelay: 'Through your relay (e.g. a Cloudflare Worker)', tgViaProxy: 'Through a SOCKS5 / HTTP proxy', tgViaDirect: 'Straight to api.telegram.org',
     tgRelayAsk: 'Relay address: https://… (it takes /bot<token>/sendMessage like Telegram).', tgBadRelay: 'A relay is https://host (no login, no ?query)',
     tgRelayKeyAsk: 'Relay key (sent in the X-Proxy-Secret header), kept in the secret store. Empty if the relay needs none.', tgRelayKeyKeep: 'A new relay key, or leave empty to keep the current one.',
+    testPopup: 'Claude Sessions: test popup. Popups work.', testVoice: 'read aloud ✓', testChime: 'read aloud ✗ (chime only)', testNoSound: 'read aloud ✗ (no sound played)', testNone: 'no channel ticked for "A session finishes"',
     tgBadKey: 'A key is visible ASCII characters only, no line breaks', tgChange: 'Change Telegram settings', tgRemove: 'Remove Telegram (token, chat id, proxy)', tgRemoved: 'Telegram removed.',
     tgSent: 'Test message sent to Telegram.', tgSending: 'Sending a test message to Telegram…', tgFailed: (m: string) => `Could not send to Telegram: ${m}`,
     errClose: 'Could not close the session', closed: (name: string) => `Closed session "${name}"`, closeYes: 'Close session',
@@ -372,6 +374,7 @@ class Board {
       return this.post(this.last);
     }
     if (m?.type === 'tgSetup') return tgSetup();
+    if (m?.type === 'notifyTest') return testNotify();
     if (m?.type === 'tgTest') return tgTest();
     if (m?.type === 'lang' && (m.lang === 'vi' || m.lang === 'en')) {
       await vscode.workspace.getConfiguration('claudeSessions').update('language', m.lang, vscode.ConfigurationTarget.Global);
@@ -903,21 +906,48 @@ function run(cmd: string, args: string[]): Promise<boolean> {
   return new Promise((res) => execFile(cmd, args, { timeout: 30_000 }, (err) => res(!err)));
 }
 
-function speak(text: string, kind: NotifyEvent['kind']): void {
-  speechQueue = speechQueue.then(async () => {
+/** Resolves with what was heard: the voice, the chime (speech failed) or nothing (no sound played). */
+function speak(text: string, kind: NotifyEvent['kind']): Promise<'voice' | 'chime' | 'none'> {
+  const done = speechQueue.then(async () => {
     const vol = String(soundVolume());
     const file = path.join(os.tmpdir(), `claude-sessions-say-${process.pid}-${Date.now()}.aiff`);
     const ok = (await run('/usr/bin/say', ['-o', file, text])) && (await run('/usr/bin/afplay', ['-v', vol, file]));
     fs.rm(file, { force: true }, () => {});
-    if (!ok) await run('/usr/bin/afplay', ['-v', vol, `/System/Library/Sounds/${kind === 'waiting' ? 'Ping' : 'Glass'}.aiff`]); // errors (no audio device) are not worth a message
+    if (ok) return 'voice' as const;
+    return (await run('/usr/bin/afplay', ['-v', vol, `/System/Library/Sounds/${kind === 'waiting' ? 'Ping' : 'Glass'}.aiff`])) ? 'chime' as const : 'none' as const;
   });
+  speechQueue = done.then(() => undefined);
+  return done;
 }
 
 function playSound(kind: NotifyEvent['kind'], s?: SessionView): void {
   if (process.platform !== 'darwin') return;
-  if (!s) return speak(speechText('done'), kind); // the volume sample
+  if (!s) { void speak(speechText('done'), kind); return; } // the volume sample
   if (!chanOn(kind, 'sound')) return;
-  speak(speechText(kind), kind);
+  void speak(speechText(kind), kind).then((r) => r !== 'voice' && log?.warn(`[notify] ${kind} "${s.name}": read aloud failed, ${r === 'chime' ? 'chime played' : 'no sound at all'}`));
+}
+
+/** The board's "Test notifications": every channel ticked for "done", in this window, now; each result logged and shown. */
+async function testNotify(): Promise<void> {
+  const res: string[] = [];
+  const tasks: Array<Promise<void>> = [];
+  if (chanOn('done', 'popup')) {
+    void vscode.window.showInformationMessage(T().testPopup);
+    res.push('popup ✓');
+  }
+  if (chanOn('done', 'sound')) {
+    if (process.platform !== 'darwin') res.push('sound: macOS only');
+    else tasks.push(speak(speechText('done'), 'done').then((r) => { res.push(r === 'voice' ? T().testVoice : r === 'chime' ? T().testChime : T().testNoSound); }));
+  }
+  if (chanOn('done', 'telegram')) {
+    if (!tgReady()) res.push('Telegram: ' + T().tgNotSet);
+    else tasks.push(sendTg(telegramText('test', lang())).then(() => { res.push('Telegram ✓'); }, (e) => { res.push('Telegram ✗ ' + (e instanceof Error ? e.message : e)); }));
+  }
+  await Promise.all(tasks);
+  const line = res.length ? res.join(' · ') : T().testNone;
+  log?.info(`[notify] test: ${line}`);
+  void vscode.window.setStatusBarMessage('Claude Sessions: ' + line, 8000);
+  if (res.some((r) => r.includes('✗') || r === T().testNoSound || r === T().testChime)) void vscode.window.showWarningMessage('Claude Sessions: ' + line);
 }
 
 function notifyEnabled(s: SessionView, kind: EvKind): boolean {
@@ -950,6 +980,7 @@ function notify(ev: NotifyEvent, collector: Collector): void {
     if (chanOn(ev.kind, 'telegram') && tgReady()) // after the claim, like the sound: one message, not one per window
       sendTg(telegramText(ev.kind, lang(), s.name, s.project, s.waitingFor)).catch((e) => log?.warn(`[telegram] ${ev.kind} "${s.name}": ${e instanceof Error ? e.message : e}`));
     playSound(ev.kind, s); // after the claim: one window speaks, not every open window
+    log?.info(`[notify] ${ev.kind} "${s.name}": ${CHANS.filter((c) => chanOn(ev.kind, c)).join(', ') || 'nothing'}`);
     if (!chanOn(ev.kind, 'popup')) return; // sound only
     const open = here ? T().openTab : T().openBoard;
     const mute = T().mute;

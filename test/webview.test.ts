@@ -12,7 +12,7 @@ function runBoard(sessions: unknown[], st: object, width = 1400, opt: { media?: 
   const el = (id: string) =>
     (els[id] ??= {
       id, innerHTML: '', textContent: '', hidden: false, className: '', clientWidth: width, attrs: {} as Record<string, string>,
-      addEventListener() {}, setAttribute(k: string, v: string) { this.attrs[k] = v; },
+      addEventListener(t: string, f: any) { ((this as any).on ??= {})[t] = f; }, setAttribute(k: string, v: string) { this.attrs[k] = v; },
       getBoundingClientRect: () => ({ left: 0 }), classList: { add() {}, remove() {} },
     });
   let onMessage: ((e: { data: unknown }) => void) | undefined;
@@ -590,4 +590,7 @@ test('29. Telegram: a column next to popup and sound, off by default and locked 
   assert.equal(r.els['ev-done-telegram'].disabled, false, 'a tick already made can still be removed');
   assert.equal(r.els['ev-waiting-telegram'].checked, false, 'no telegram key: off');
   assert.match(r.html, /\.evgrid \{ display: grid; grid-template-columns: 1fr auto auto auto;/);
+  assert.equal(r.els.ntest.textContent, 'Thử thông báo');
+  r.els.ntest.on.click();
+  assert.equal(r.posted.filter((m) => m.type === 'notifyTest').length, 1, 'the test button asks the extension');
 });
