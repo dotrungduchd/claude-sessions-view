@@ -7,6 +7,8 @@ import { collect, readSessionFiles, SessionView, stillSameProcess, TranscriptRea
 import { boardHtml } from './webview';
 import { cachePath, loadCache, saveCache, scan, totals, UsageTotals } from './usage';
 import { EDITOR_ENTRYPOINT, HEARTBEAT_MS, placeSessions, readWindows, requestClose, tabsDir, tabsOf, takeCloseRequests, WindowTabs, writePrivate } from './tabs';
+import { okChat, okProxy, okRelay, okToken, sendTelegram, telegramText } from './telegram';
+import { shell } from './reload';
 import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
 
 const VIEW_TYPE = 'claudeSessions.board';
@@ -40,6 +42,16 @@ const TEXT = {
   vi: {
     errTab: 'Không mở được tab Claude', errFolder: 'Không mở được thư mục', errTranscript: 'Không mở được file hội thoại', errFile: 'Không mở được file',
     copied: 'Đã sao chép session id', reply: 'Trả lời: ',
+    tgTitle: (n: number) => `Telegram (${n}/3)`, tgTokenAsk: 'Bot token (từ @BotFather). Được cất trong kho bí mật của editor, không ghi vào settings.',
+    tgTokenKeep: 'Bot token mới, hoặc để trống để giữ token đang có.', tgBadToken: 'Token có dạng 123456789:AA… (lấy từ @BotFather)',
+    tgChatAsk: 'Chat id nhận tin: nhắn /start cho bot trước; id của bạn lấy từ @userinfobot (nhóm: số âm).', tgBadChat: 'Chat id là một số (nhóm: số âm) hoặc @tên_kênh',
+    tgProxyAsk: 'Proxy nếu mạng chặn Telegram: http://host:port, https://… hoặc socks5://host:port. Có mật khẩu: user:pass@host (mật khẩu cất vào kho bí mật; để user@host là giữ mật khẩu cũ). Để trống: gọi thẳng.', tgBadProxy: 'Proxy dạng http://host:port hoặc socks5://host:port',
+    tgReload: 'Telegram: reload cửa sổ một lần để bật phần cài đặt mới (Developer: Reload Window).', tgNotSet: 'Telegram chưa cài (bảng > bánh răng > Cài Telegram)',
+    tgRouteAsk: 'Tin đi đường nào? (mạng công ty chặn api.telegram.org)', tgViaRelay: 'Qua relay của bạn (vd. Cloudflare Worker)', tgViaProxy: 'Qua proxy SOCKS5 / HTTP', tgViaDirect: 'Gọi thẳng api.telegram.org',
+    tgRelayAsk: 'Địa chỉ relay: https://… (relay nhận /bot<token>/sendMessage như Telegram).', tgBadRelay: 'Relay dạng https://host (không user, không ?query)',
+    tgRelayKeyAsk: 'Khoá relay (gửi trong header X-Proxy-Secret), cất trong kho bí mật. Để trống nếu relay không cần khoá.', tgRelayKeyKeep: 'Khoá relay mới, hoặc để trống để giữ khoá đang có.',
+    tgBadKey: 'Khoá chỉ gồm ký tự ASCII nhìn thấy được, không xuống dòng', tgChange: 'Đổi cài đặt Telegram', tgRemove: 'Gỡ Telegram (xoá token, chat id, proxy)', tgRemoved: 'Đã gỡ Telegram.',
+    tgSent: 'Đã gửi tin thử qua Telegram.', tgSending: 'Đang gửi tin thử qua Telegram…', tgFailed: (m: string) => `Không gửi được Telegram: ${m}`,
     errClose: 'Không đóng được session', closed: (name: string) => `Đã đóng session "${name}"`, closeYes: 'Đóng session',
     closeAsk: (name: string) => `Đóng tab và dừng Claude "${name}"? Session này có thể đang làm dở (hoặc là job / session terminal). Hội thoại vẫn còn, có thể mở lại sau.`,
     barWaiting: (n: number) => `$(bell) Claude ${n} chờ bạn duyệt`, barBusy: (n: number) => `$(pulse) Claude ${n} đang làm`, barIdle: (n: number) => `$(circle-outline) Claude ${n} rảnh`,
@@ -52,6 +64,16 @@ const TEXT = {
   en: {
     errTab: 'Could not open the Claude tab', errFolder: 'Could not open the folder', errTranscript: 'Could not open the transcript', errFile: 'Could not open the file',
     copied: 'Session id copied', reply: 'Reply: ',
+    tgTitle: (n: number) => `Telegram (${n}/3)`, tgTokenAsk: 'Bot token (from @BotFather). Kept in the editor secret store, not in the settings.',
+    tgTokenKeep: 'A new bot token, or leave empty to keep the current one.', tgBadToken: 'A token looks like 123456789:AA… (from @BotFather)',
+    tgChatAsk: 'Chat id that gets the messages: send /start to the bot first; your id comes from @userinfobot (groups: negative).', tgBadChat: 'A chat id is a number (groups: negative) or @channel',
+    tgProxyAsk: 'Proxy where Telegram is blocked: http://host:port, https://… or socks5://host:port. With a password: user:pass@host (kept in the secret store; user@host keeps the current one). Empty: direct.', tgBadProxy: 'Proxy as http://host:port or socks5://host:port',
+    tgReload: 'Telegram: reload the window once to turn on the new settings (Developer: Reload Window).', tgNotSet: 'Telegram is not set up (board > gear > Set up Telegram)',
+    tgRouteAsk: 'How should messages go? (some networks block api.telegram.org)', tgViaRelay: 'Through your relay (e.g. a Cloudflare Worker)', tgViaProxy: 'Through a SOCKS5 / HTTP proxy', tgViaDirect: 'Straight to api.telegram.org',
+    tgRelayAsk: 'Relay address: https://… (it takes /bot<token>/sendMessage like Telegram).', tgBadRelay: 'A relay is https://host (no login, no ?query)',
+    tgRelayKeyAsk: 'Relay key (sent in the X-Proxy-Secret header), kept in the secret store. Empty if the relay needs none.', tgRelayKeyKeep: 'A new relay key, or leave empty to keep the current one.',
+    tgBadKey: 'A key is visible ASCII characters only, no line breaks', tgChange: 'Change Telegram settings', tgRemove: 'Remove Telegram (token, chat id, proxy)', tgRemoved: 'Telegram removed.',
+    tgSent: 'Test message sent to Telegram.', tgSending: 'Sending a test message to Telegram…', tgFailed: (m: string) => `Could not send to Telegram: ${m}`,
     errClose: 'Could not close the session', closed: (name: string) => `Closed session "${name}"`, closeYes: 'Close session',
     closeAsk: (name: string) => `Close the tab and stop Claude "${name}"? It may be in the middle of work (or is a job / terminal session). The conversation is kept and can be resumed.`,
     barWaiting: (n: number) => `$(bell) Claude ${n} waiting for you`, barBusy: (n: number) => `$(pulse) Claude ${n} working`, barIdle: (n: number) => `$(circle-outline) Claude ${n} idle`,
@@ -197,7 +219,7 @@ class Collector {
 }
 
 class Board {
-  private static current: Board | undefined;
+  static current: Board | undefined;
   private last: SessionView[] = [];
   private disposables: vscode.Disposable[] = [];
   /** Sessions the page shows open: only these carry their history (it is large). */
@@ -315,6 +337,7 @@ class Board {
       lang: lang(),
       theme: theme(),
       events: eventChoices(),
+      telegram: { ready: tgReady() },
       volume: soundVolume(),
       usage: this.usage,
       sessions: views.map((s) => ({
@@ -348,6 +371,8 @@ class Board {
       playSound('done'); // a spoken sample at the new level, in this window only
       return this.post(this.last);
     }
+    if (m?.type === 'tgSetup') return tgSetup();
+    if (m?.type === 'tgTest') return tgTest();
     if (m?.type === 'lang' && (m.lang === 'vi' || m.lang === 'en')) {
       await vscode.workspace.getConfiguration('claudeSessions').update('language', m.lang, vscode.ConfigurationTarget.Global);
       return; // the configuration listener re-reads and redraws
@@ -439,6 +464,10 @@ class Board {
     } finally {
       this.closing.delete(s.sessionId);
     }
+  }
+
+  repost(): void {
+    this.post(this.last);
   }
 
   private dispose(): void {
@@ -630,6 +659,9 @@ function startIn(subs: vscode.Disposable[], carried?: Carry): App {
     }),
   );
   collector.start();
+  void loadTgToken().then(() => Board.current?.repost());
+  const store = secretStore();
+  if (store) subs.push(store.onDidChange((e) => { if ([TG_KEY, TG_PASS, TG_RELAY].includes(e.key)) void loadTgToken().then(() => Board.current?.repost()); })); // set in another window
   return {
     open: () => Board.show(collector),
     revive: (panel) => Board.revive(panel, collector),
@@ -645,9 +677,9 @@ function startIn(subs: vscode.Disposable[], carried?: Carry): App {
 }
 
 type EvKind = 'done' | 'waiting';
-type Chan = 'popup' | 'sound';
+type Chan = 'popup' | 'sound' | 'telegram';
 const EV_KINDS: EvKind[] = ['done', 'waiting'];
-const CHANS: Chan[] = ['popup', 'sound'];
+const CHANS: Chan[] = ['popup', 'sound', 'telegram'];
 
 /**
  * What tells the person about each event: claudeSessions.notifyEvents, keys "done.popup", "done.sound",
@@ -662,11 +694,175 @@ function chanOn(kind: EvKind, ch: Chan): boolean {
   const m = pendingEvents ?? cfg.inspect<Record<string, boolean>>('notifyEvents')?.globalValue;
   const v = m?.[`${kind}.${ch}`];
   if (typeof v === 'boolean') return v;
+  if (ch === 'telegram') return false; // off until ticked
   return cfg.get<boolean>(ch === 'popup' ? 'notify' : 'sound', true);
 }
 
 function eventChoices(): Record<EvKind, Record<Chan, boolean>> {
-  return { done: { popup: chanOn('done', 'popup'), sound: chanOn('done', 'sound') }, waiting: { popup: chanOn('waiting', 'popup'), sound: chanOn('waiting', 'sound') } };
+  const one = (k: EvKind) => Object.fromEntries(CHANS.map((c) => [c, chanOn(k, c)])) as Record<Chan, boolean>;
+  return { done: one('done'), waiting: one('waiting') };
+}
+
+/**
+ * Telegram: the bot token sits in the editor's secret store (handed over by the shell, extension.ts); the chat id
+ * and an optional proxy in the settings. Sent only for a ticked event, by the one window that claims it.
+ */
+const TG_KEY = 'claudeSessions.telegram.botToken';
+const TG_PASS = 'claudeSessions.telegram.proxyPassword';
+const TG_RELAY = 'claudeSessions.telegram.relaySecret';
+const secretStore = () => shell.secrets;
+// Read from the secret store once, kept by the shell: new code after a reinstall has them at once.
+const tgToken = () => shell.cache[TG_KEY];
+async function loadTgToken(): Promise<void> {
+  try {
+    for (const k of [TG_KEY, TG_PASS, TG_RELAY]) shell.cache[k] = await secretStore()?.get(k);
+  } catch (e) {
+    log?.warn(`[telegram] secret store: ${e instanceof Error ? e.message : e}`);
+  }
+}
+/** The proxy as used: the settings keep user@host:port, the password sits in the secret store. */
+function proxyWithPass(proxy: string): string {
+  const pass = shell.cache[TG_PASS];
+  if (!proxy || !pass) return proxy;
+  try {
+    const u = new URL(proxy);
+    if (u.username && !u.password) u.password = encodeURIComponent(pass);
+    return u.toString().replace(/\/$/, '');
+  } catch {
+    return proxy;
+  }
+}
+function tgSettings(): { chatId: string; proxy: string; relay: string } {
+  const cfg = vscode.workspace.getConfiguration('claudeSessions');
+  // The user's own (global) value only: a repo's .vscode/settings.json must never point the token, the relay
+  // key or the proxy password at a host it chooses (the settings are also application-scoped).
+  const get = (k: string) => (cfg.inspect<string>(k)?.globalValue ?? '').trim();
+  return { chatId: get('telegram.chatId'), proxy: get('telegram.proxy'), relay: get('telegram.relay') };
+}
+function tgReady(): boolean {
+  const { chatId, proxy, relay } = tgSettings();
+  return !!tgToken() && okChat(chatId) && okProxy(proxy) && (!relay || okRelay(relay));
+}
+async function sendTg(text: string): Promise<void> {
+  const { chatId, proxy, relay } = tgSettings();
+  const token = tgToken();
+  if (!tgReady() || !token) throw new Error(T().tgNotSet);
+  const via = relay ? { url: relay, secret: shell.cache[TG_RELAY] } : undefined;
+  const t = Date.now();
+  // A free proxy often drops the handshake (measured 07/12: 1 try in 4). Short tries, again while nothing was
+  // sent yet; once the request left, never again (that could deliver it twice).
+  for (let i = 1; ; i++) {
+    try {
+      await sendTelegram({ token, chatId, proxy: proxyWithPass(proxy), relay: via, text, timeoutMs: 8000 });
+      log?.info(`[telegram] sent in ${Date.now() - t} ms${relay ? ' (relay)' : ''}${proxy ? ' (proxy)' : ''}${i > 1 ? `, try ${i}` : ''}`);
+      return;
+    } catch (e) {
+      if ((e as { posted?: boolean }).posted || i >= 3) throw e;
+      log?.info(`[telegram] try ${i} failed before sending (${e instanceof Error ? e.message : e}), again`);
+    }
+  }
+}
+
+/** Token, chat id, proxy: asked one after the other (Esc stops, nothing changed), then a test message. */
+async function tgSetup(): Promise<void> {
+  const store = secretStore();
+  if (!store) {
+    void vscode.window.showWarningMessage(T().tgReload);
+    return;
+  }
+  const cfg = vscode.workspace.getConfiguration('claudeSessions');
+  const cur = tgSettings();
+  if (tgToken()) {
+    const pick = await vscode.window.showQuickPick([T().tgChange, T().tgRemove], { title: 'Telegram' });
+    if (!pick) return;
+    if (pick === T().tgRemove) {
+      for (const k of [TG_KEY, TG_PASS, TG_RELAY]) await store.delete(k);
+      for (const k of ['telegram.chatId', 'telegram.proxy', 'telegram.relay']) await cfg.update(k, undefined, vscode.ConfigurationTarget.Global).then(undefined, () => {});
+      await loadTgToken();
+      Board.current?.repost();
+      void vscode.window.showInformationMessage(T().tgRemoved);
+      return;
+    }
+  }
+  const token = await vscode.window.showInputBox({
+    title: T().tgTitle(1), prompt: tgToken() ? T().tgTokenKeep : T().tgTokenAsk, password: true, ignoreFocusOut: true, placeHolder: '123456789:AA…',
+    validateInput: (v) => (!v.trim() && tgToken()) || okToken(v.trim()) ? undefined : T().tgBadToken,
+  });
+  if (token === undefined) return;
+  const chatId = await vscode.window.showInputBox({
+    title: T().tgTitle(2), prompt: T().tgChatAsk, value: cur.chatId, ignoreFocusOut: true, placeHolder: '123456789',
+    validateInput: (v) => (okChat(v.trim()) ? undefined : T().tgBadChat),
+  });
+  if (chatId === undefined) return;
+  // How messages leave this machine: a relay of the person's own, a proxy, or straight to api.telegram.org.
+  const routes = [T().tgViaRelay, T().tgViaProxy, T().tgViaDirect];
+  const cur3 = cur.relay ? 0 : cur.proxy ? 1 : 2;
+  const route = await vscode.window.showQuickPick([routes[cur3], ...routes.filter((_, i) => i !== cur3)], { title: T().tgTitle(3), placeHolder: T().tgRouteAsk, ignoreFocusOut: true });
+  if (!route) return;
+  let relay = '';
+  let relayKey: string | undefined; // undefined: keep the stored one
+  let proxy = '';
+  if (route === T().tgViaRelay) {
+    const r = await vscode.window.showInputBox({
+      title: T().tgTitle(3), prompt: T().tgRelayAsk, value: cur.relay, ignoreFocusOut: true, placeHolder: 'https://bot-proxy.<you>.workers.dev',
+      validateInput: (v) => (okRelay(v.trim()) ? undefined : T().tgBadRelay),
+    });
+    if (r === undefined) return;
+    relay = r.trim().replace(/\/+$/, '');
+    const origin = (u: string) => { try { return new URL(u).origin; } catch { return ''; } };
+    const sameRelay = !!shell.cache[TG_RELAY] && !!cur.relay && origin(cur.relay) === origin(relay); // the stored key never goes to another host
+    const k = await vscode.window.showInputBox({
+      title: T().tgTitle(3), prompt: sameRelay ? T().tgRelayKeyKeep : T().tgRelayKeyAsk, password: true, ignoreFocusOut: true,
+      validateInput: (v) => (/[\r\n]/.test(v) ? T().tgBadKey : /[^\x21-\x7e]/.test(v.trim()) ? T().tgBadKey : undefined),
+    });
+    if (k === undefined) return;
+    relayKey = k.trim() || (sameRelay ? undefined : '');
+  } else if (route === T().tgViaProxy) {
+    const p = await vscode.window.showInputBox({
+      title: T().tgTitle(3), prompt: T().tgProxyAsk, value: cur.proxy, ignoreFocusOut: true, placeHolder: 'socks5://127.0.0.1:1080',
+      validateInput: (v) => (v.trim() && okProxy(v.trim()) ? undefined : T().tgBadProxy),
+    });
+    if (p === undefined) return;
+    proxy = p;
+  }
+  // The password goes to the secret store; the settings (plain text, maybe synced) keep user@host:port.
+  let proxyKept = proxy.trim();
+  let pass: string | undefined | null; // undefined: keep, null: drop
+  if (proxyKept) {
+    const u = new URL(proxyKept);
+    const where = (x: string) => { try { const v = new URL(x); return v.protocol + '//' + v.username + '@' + v.host; } catch { return ''; } };
+    if (u.password) pass = decodeURIComponent(u.password);
+    else if (!u.username || where(cur.proxy) !== where(proxyKept)) pass = null; // the stored password never goes to another proxy
+    u.password = '';
+    proxyKept = u.toString().replace(/\/$/, '');
+  } else pass = null;
+  try {
+    await cfg.update('telegram.chatId', chatId.trim(), vscode.ConfigurationTarget.Global);
+    await cfg.update('telegram.proxy', proxyKept, vscode.ConfigurationTarget.Global);
+    await cfg.update('telegram.relay', relay, vscode.ConfigurationTarget.Global);
+  } catch {
+    void vscode.window.showWarningMessage(T().tgReload); // settings new in package.json: registered at the next reload
+    return;
+  }
+  if (token.trim()) await store.store(TG_KEY, token.trim());
+  if (pass) await store.store(TG_PASS, pass);
+  else if (pass === null) await store.delete(TG_PASS);
+  if (!relay || relayKey === '') await store.delete(TG_RELAY);
+  else if (relayKey) await store.store(TG_RELAY, relayKey);
+  await loadTgToken();
+  Board.current?.repost();
+  await tgTest();
+}
+
+async function tgTest(): Promise<void> {
+  try {
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: T().tgSending }, () => sendTg(telegramText('test', lang())));
+    void vscode.window.showInformationMessage(T().tgSent);
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    log?.warn(`[telegram] test: ${m}`);
+    void vscode.window.showErrorMessage(T().tgFailed(m));
+  }
 }
 
 async function setChan(kind: EvKind, ch: Chan, on: boolean): Promise<void> {
@@ -726,7 +922,7 @@ function playSound(kind: NotifyEvent['kind'], s?: SessionView): void {
 
 function notifyEnabled(s: SessionView, kind: EvKind): boolean {
   const cfg = vscode.workspace.getConfiguration('claudeSessions');
-  if (!chanOn(kind, 'popup') && !chanOn(kind, 'sound')) return false; // nothing chosen for this event
+  if (!CHANS.some((c) => chanOn(kind, c))) return false; // nothing chosen for this event
   const muted = cfg.get<string[]>('notifyMuted', []);
   return !muted.includes(s.sessionId) && !muted.includes(s.name);
 }
@@ -751,6 +947,8 @@ function notify(ev: NotifyEvent, collector: Collector): void {
   const here = canOpenTab(s);
   const fire = () => {
     if (!stillTrue(ev, collector) || !claimOnce(ev.key)) return;
+    if (chanOn(ev.kind, 'telegram') && tgReady()) // after the claim, like the sound: one message, not one per window
+      sendTg(telegramText(ev.kind, lang(), s.name, s.project, s.waitingFor)).catch((e) => log?.warn(`[telegram] ${ev.kind} "${s.name}": ${e instanceof Error ? e.message : e}`));
     playSound(ev.kind, s); // after the claim: one window speaks, not every open window
     if (!chanOn(ev.kind, 'popup')) return; // sound only
     const open = here ? T().openTab : T().openBoard;

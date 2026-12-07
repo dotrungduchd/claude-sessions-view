@@ -11,6 +11,13 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 
+/**
+ * State kept by the shell for the app across code swaps: this file is never reloaded. The editor's secret store
+ * (handed over by extension.ts: the app has no ExtensionContext) and values read from it. Kept in this module,
+ * not on globalThis, which every extension in the host shares.
+ */
+export const shell: { secrets?: { get(k: string): Thenable<string | undefined>; store(k: string, v: string): Thenable<void>; delete(k: string): Thenable<void>; onDidChange: (f: (e: { key: string }) => void) => { dispose(): void } }; cache: Record<string, string | undefined> } = { cache: {} };
+
 export interface Disposable {
   dispose(): void;
 }

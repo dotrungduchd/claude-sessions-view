@@ -567,3 +567,27 @@ test('28. one column: an open chat is short (40% of the height, 220–420 px) an
   assert.match(r.html, /\.chat \{[^}]*max-height: clamp\(220px, 40vh, 420px\); \}/);
   assert.match(r.html, /#app\.split \.detail \.chat \{ flex: 1; min-height: 0; max-height: none; \}/);
 });
+
+test('29. Telegram: a column next to popup and sound, off by default and locked until set up; setup and test buttons ask the extension', () => {
+  const r = runBoard(all, {});
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.els['evh-telegram'].textContent, 'Telegram');
+  for (const id of ['ev-done-telegram', 'ev-waiting-telegram']) {
+    assert.equal(r.els[id].checked, false, id);
+    assert.equal(r.els[id].disabled, true, 'not set up: locked');
+  }
+  assert.equal(r.els['tg-st'].textContent, 'Telegram: chưa cài');
+  assert.equal(r.els.tgset.textContent, 'Cài Telegram');
+  assert.equal(r.els.tgtest.hidden, true);
+  r.raw({ telegram: { ready: true }, events: { done: { popup: true, sound: true, telegram: false }, waiting: { popup: true, sound: true, telegram: true } } });
+  assert.equal(r.els['ev-done-telegram'].disabled, false);
+  assert.equal(r.els['ev-waiting-telegram'].checked, true);
+  assert.equal(r.els['tg-st'].textContent, 'Telegram: đã cài');
+  assert.equal(r.els.tgtest.hidden, false);
+  r.change('ev-done-telegram', 'on', true);
+  assert.equal(JSON.stringify(r.posted.filter((m) => m.type === 'event')), JSON.stringify([{ type: 'event', kind: 'done', ch: 'telegram', on: true }]));
+  r.raw({ telegram: { ready: false }, events: { done: { popup: true, sound: true, telegram: true }, waiting: { popup: true, sound: true } } });
+  assert.equal(r.els['ev-done-telegram'].disabled, false, 'a tick already made can still be removed');
+  assert.equal(r.els['ev-waiting-telegram'].checked, false, 'no telegram key: off');
+  assert.match(r.html, /\.evgrid \{ display: grid; grid-template-columns: 1fr auto auto auto;/);
+});

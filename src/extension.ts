@@ -7,7 +7,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { App } from './app';
-import { handOver, HotModule } from './reload';
+import { handOver, HotModule, shell } from './reload';
 
 const VIEW_TYPE = 'claudeSessions.board';
 const POLL_MS = 2000;
@@ -16,6 +16,7 @@ let hot: HotModule<typeof import('./app'), App> | undefined;
 let poll: NodeJS.Timeout | undefined;
 
 export function activate(ctx: vscode.ExtensionContext): void {
+  shell.secrets = ctx.secrets; // the editor's secret store (Telegram), for the app: it is only handed to the shell
   hot = new HotModule<typeof import('./app'), App>(__dirname, 'app.js', [path.basename(__filename), 'reload.js'], (mod, old) =>
     handOver<vscode.WebviewPanel, ReturnType<App['carry']>, App>(mod, old),
   );

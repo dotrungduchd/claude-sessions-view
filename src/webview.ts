@@ -90,7 +90,11 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   .opts .seg button { flex: 1; }
   .opts > select { width: 100%; }
   .orow { display: flex; align-items: center; gap: 8px; }
-  .evgrid { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; align-items: center; }
+  .evgrid { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px 14px; align-items: center; }
+  .evgrid input:disabled { cursor: not-allowed; opacity: .45; }
+  .tgrow { gap: 8px; }
+  .tgst { flex: 1; color: var(--muted); }
+  .tgst.on { color: var(--fg); }
   .evh { font-size: 11px; color: var(--muted); text-align: center; }
   .evh.evt { text-align: left; }
   .evl { font-size: 12.5px; color: var(--fg); }
@@ -448,10 +452,11 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     <button class="ib" id="optsbtn" aria-expanded="false" aria-controls="opts" aria-haspopup="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h5.5M11.5 4.5h2M2.5 11.5h2M8 11.5h5.5"></path><circle cx="9.75" cy="4.5" r="1.75"></circle><circle cx="6.25" cy="11.5" r="1.75"></circle></svg></button>
     <div id="opts" class="opts" hidden>
       <div class="evgrid" id="evgrid" role="group">
-        <span class="evh evt" id="evh-when"></span><span class="evh" id="evh-popup"></span><span class="evh" id="evh-sound"></span>
-        <span class="evl" id="evl-done"></span><input type="checkbox" id="ev-done-popup"><input type="checkbox" id="ev-done-sound">
-        <span class="evl" id="evl-waiting"></span><input type="checkbox" id="ev-waiting-popup"><input type="checkbox" id="ev-waiting-sound">
+        <span class="evh evt" id="evh-when"></span><span class="evh" id="evh-popup"></span><span class="evh" id="evh-sound"></span><span class="evh" id="evh-telegram"></span>
+        <span class="evl" id="evl-done"></span><input type="checkbox" id="ev-done-popup"><input type="checkbox" id="ev-done-sound"><input type="checkbox" id="ev-done-telegram">
+        <span class="evl" id="evl-waiting"></span><input type="checkbox" id="ev-waiting-popup"><input type="checkbox" id="ev-waiting-sound"><input type="checkbox" id="ev-waiting-telegram">
       </div>
+      <span class="orow tgrow"><span class="evl tgst" id="tg-st"></span><button class="b small" id="tgset"></button><button class="b small" id="tgtest"></button></span>
       <span class="orow"><span class="evl" id="vol-l"></span><input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05"><span id="volv" class="volv"></span></span>
       <label class="orow cuterow"><input type="checkbox" id="cute"><span class="evl" id="cute-l"></span></label>
       <label class="orow cuterow"><input type="checkbox" id="chart"><span class="evl" id="chart-l"></span></label>
@@ -488,8 +493,9 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   const THEMES = ['auto', 'fog', 'daylight', 'midnight', 'forest', 'dusk', 'graphite', 'ocean', 'ember', 'plum', 'contrast'];
   let theme = THEMES.includes('${theme}') ? '${theme}' : 'auto';
   // How each event tells the person (claudeSessions.notifyEvents), sent with each data message.
-  const EVS = ['done', 'waiting'], CHS = ['popup', 'sound'];
-  let events = { done: { popup: true, sound: true }, waiting: { popup: true, sound: true } };
+  const EVS = ['done', 'waiting'], CHS = ['popup', 'sound', 'telegram'];
+  let events = { done: { popup: true, sound: true, telegram: false }, waiting: { popup: true, sound: true, telegram: false } };
+  let tgReady = false; // a bot token and a chat id are set (extension side)
   const okVol = (v) => typeof v === 'number' && v >= 0.1 && v <= 2;
   let volume = 1; // claudeSessions.soundVolume: afplay's -v, 1 = the system sound as is
   const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460, cute: true, chart: false }, vscode.getState() || {});
@@ -513,7 +519,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     vi: {
       locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', chart: 'Biểu đồ hoạt động 6 giờ', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
-      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
+      reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', tgOn: 'Telegram: đã cài', tgOff: 'Telegram: chưa cài', tgSetup: 'Cài Telegram', tgChange: 'Đổi', tgTest: 'Gửi thử', tgFirst: 'Cài Telegram trước (nút bên dưới)', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
       sec: (n) => n + ' giây', min: (n) => n + ' phút', hour: (h, m) => h + ' giờ' + (m ? ' ' + m + ' phút' : ''), day: (n) => n + ' ngày',
       ago: (x) => x + ' trước', million: ' tr', billion: ' tỷ', thousand: ' k', decimal: ',',
@@ -544,7 +550,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     en: {
       locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', chart: 'Activity chart (6 hours)', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
-      reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
+      reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', tgOn: 'Telegram: set up', tgOff: 'Telegram: not set up', tgSetup: 'Set up Telegram', tgChange: 'Change', tgTest: 'Send test', tgFirst: 'Set up Telegram first (button below)', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
       sec: (n) => n + ' s', min: (n) => n + ' min', hour: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), day: (n) => n + (n === 1 ? ' day' : ' days'),
       ago: (x) => x + ' ago', million: 'M', billion: 'B', thousand: 'k', decimal: '.',
@@ -1043,8 +1049,18 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     for (const ev of EVS) for (const ch of CHS) {
       const box = $('ev-' + ev + '-' + ch);
       box.checked = events[ev][ch];
-      box.setAttribute('aria-label', (ev === 'done' ? T.evDone : T.evWaiting) + ': ' + (ch === 'popup' ? T.evPopup : T.evSound));
+      box.setAttribute('aria-label', (ev === 'done' ? T.evDone : T.evWaiting) + ': ' + (ch === 'popup' ? T.evPopup : ch === 'sound' ? T.evSound : 'Telegram'));
+      if (ch === 'telegram') {
+        box.disabled = !tgReady && !events[ev][ch]; // set it up first (a tick already made can still be removed)
+        box.title = tgReady ? '' : T.tgFirst;
+      }
     }
+    $('evh-telegram').textContent = 'Telegram';
+    $('tg-st').textContent = tgReady ? T.tgOn : T.tgOff;
+    $('tg-st').className = 'evl tgst' + (tgReady ? ' on' : '');
+    $('tgset').textContent = tgReady ? T.tgChange : T.tgSetup;
+    $('tgtest').textContent = T.tgTest;
+    $('tgtest').hidden = !tgReady;
     const vol = $('vol');
     vol.setAttribute('aria-label', T.volume);
     vol.setAttribute('title', T.volume);
@@ -1316,8 +1332,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   window.addEventListener('resize', () => render());
 
   $('reload').addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
+  $('tgset').addEventListener('click', () => vscode.postMessage({ type: 'tgSetup' }));
+  $('tgtest').addEventListener('click', () => vscode.postMessage({ type: 'tgTest' }));
   document.addEventListener('change', (e) => {
-    const evm = e.target && /^ev-(done|waiting)-(popup|sound)$/.exec(e.target.id || '');
+    const evm = e.target && /^ev-(done|waiting)-(popup|sound|telegram)$/.exec(e.target.id || '');
     if (evm) {
       events[evm[1]][evm[2]] = !!e.target.checked;
       vscode.postMessage({ type: 'event', kind: evm[1], ch: evm[2], on: !!e.target.checked }); // kept in the settings, every window follows
@@ -1360,8 +1378,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       data = m; receivedAt = Date.now(); gotData = true;
       if (m.lang === 'vi' || m.lang === 'en') lang = m.lang;
       if (THEMES.includes(m.theme)) theme = m.theme;
-      if (m.events && EVS.every((ev) => m.events[ev] && CHS.every((ch) => typeof m.events[ev][ch] === 'boolean'))) events = m.events;
+      if (m.events && EVS.every((ev) => m.events[ev] && ['popup', 'sound'].every((ch) => typeof m.events[ev][ch] === 'boolean') && [undefined, true, false].includes(m.events[ev].telegram)))
+        events = { done: { telegram: false, ...m.events.done }, waiting: { telegram: false, ...m.events.waiting } }; // telegram: off when not sent
       if (okVol(m.volume)) volume = m.volume;
+      tgReady = !!(m.telegram && m.telegram.ready);
       $('err').hidden = true;
       render();
     } else if (m.type === 'error') {

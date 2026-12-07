@@ -59,10 +59,33 @@
             "done.popup": { "type": "boolean", "description": "A session finished: Cursor notification." },
             "done.sound": { "type": "boolean", "description": "A session finished: read aloud (macOS say)." },
             "waiting.popup": { "type": "boolean", "description": "A session needs your confirmation: Cursor notification." },
-            "waiting.sound": { "type": "boolean", "description": "A session needs your confirmation: read aloud (macOS say)." }
+            "waiting.sound": { "type": "boolean", "description": "A session needs your confirmation: read aloud (macOS say)." },
+            "done.telegram": { "type": "boolean", "description": "A session finished: Telegram message (set up on the board first)." },
+            "waiting.telegram": { "type": "boolean", "description": "A session needs your confirmation: Telegram message (set up on the board first)." }
           },
           "additionalProperties": false,
           "description": "How each event tells you, chosen on the board (gear). Replaces claudeSessions.notify / .sound once set."
+        },
+        "claudeSessions.telegram.chatId": {
+          "type": "string",
+          "default": "",
+          "ignoreSync": true,
+          "scope": "application",
+          "description": "Telegram chat id (or @channel) that gets the messages. Set with Telegram setup on the board (gear); the bot token is kept in the editor's secret store, not here."
+        },
+        "claudeSessions.telegram.proxy": {
+          "type": "string",
+          "default": "",
+          "ignoreSync": true,
+          "scope": "application",
+          "description": "Proxy for Telegram where api.telegram.org is blocked: http://host:port, https://host:port or socks5://host:port (user@ allowed; the password is kept in the editor's secret store). Empty: direct."
+        },
+        "claudeSessions.telegram.relay": {
+          "type": "string",
+          "default": "",
+          "ignoreSync": true,
+          "scope": "application",
+          "description": "Relay for Telegram (e.g. a Cloudflare Worker): https://host that takes the Bot API's /bot<token>/sendMessage and passes it on. Its key (X-Proxy-Secret) is kept in the editor's secret store. Empty: no relay."
         },
         "claudeSessions.soundVolume": {
           "type": "number",
