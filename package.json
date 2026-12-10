@@ -26,6 +26,10 @@
       {
         "command": "claudeSessions.open",
         "title": "Claude Sessions: Open board"
+      },
+      {
+        "command": "claudeSessions.renameSession",
+        "title": "%cmd.renameSession%"
       }
     ],
     "configuration": {
@@ -149,6 +153,18 @@
           "description": "Colour theme of the board."
         }
       }
+    },
+    "menus": {
+      "commandPalette": [
+        { "command": "claudeSessions.renameSession", "when": "false" }
+      ],
+      "webview/context": [
+        {
+          "command": "claudeSessions.renameSession",
+          "when": "webviewId == 'claudeSessions.board' && webviewSection == 'session' && canRename",
+          "group": "1_session@1"
+        }
+      ]
     }
   },
   "scripts": {

@@ -791,8 +791,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const isOpening = !pick && Date.now() - (openingAt[s.sessionId] || 0) < OPENING_MS;
     if (isOpening) t = L().opening; // the click is seen at once, before the tab shows
     const nc = state.chart ? '' : ' nc'; // no chart: its column goes to the name and question
-    return (pick ? '<button class="row' + nc + '" data-act="row" aria-expanded="' + selected + '">'
-      : '<button class="row' + nc + (isOpening ? ' opening' : '') + '" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '">') +
+    return (pick ? '<button class="row' + nc + '" data-act="row" aria-expanded="' + selected + '"' + NO_EDIT_MENU + '>'
+      : '<button class="row' + nc + (isOpening ? ' opening' : '') + '" data-act="go" data-go="' + go + '" title="' + esc(L().goTip[go]) + '"' + NO_EDIT_MENU + '>') +
       '<span class="mark"></span>' +
       '<span class="main">' +
         // Badges: the repositories whose code the session changed (not the folder it was opened in); none before any edit.
@@ -899,6 +899,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     return '<button class="b' + (small ? ' small' : '') + ' chatbtn" data-act="toggleChat" aria-expanded="' + isOpen + '">' + (isOpen ? L().chatHide : L().chatShow) + '</button>';
   }
 
+  // The editor's right-click menu on a session (package.json webview/context): which row, and what it allows.
+  // On the whole row and its chat, so selected chat text keeps the editor's Copy next to it.
+  function menuCtx(s) {
+    return ' data-vscode-context="' + esc(JSON.stringify({ webviewSection: 'session', sessionId: s.sessionId, canRename: canRename(s) })) + '"';
+  }
+  // The row header has no text to copy: there the editor's Cut / Copy / Paste are left out.
+  const NO_EDIT_MENU = ' data-vscode-context="' + esc(JSON.stringify({ preventDefaultContextMenuItems: true })) + '"';
   const canRename = (s) => s.status !== 'dead' || !!s.transcriptPath;
 
   function actionsHtml(s, inList) {
@@ -1167,10 +1174,10 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       const id = esc(s.sessionId);
       if (lay === 'split') {
         const sel = s.sessionId === state.selected;
-        return '<li class="' + cls(s) + (sel ? ' sel' : '') + flashCls(s) + '" data-id="' + id + '">' + rowHtml(s, now, sel, true) + '</li>';
+        return '<li class="' + cls(s) + (sel ? ' sel' : '') + flashCls(s) + '" data-id="' + id + '"' + menuCtx(s) + '>' + rowHtml(s, now, sel, true) + '</li>';
       }
       const isOpen = open.has(s.sessionId);
-      return '<li class="' + cls(s) + flashCls(s) + '" data-id="' + id + '">' + rowHtml(s, now, isOpen, false) +
+      return '<li class="' + cls(s) + flashCls(s) + '" data-id="' + id + '"' + menuCtx(s) + '>' + rowHtml(s, now, isOpen, false) +
         (isOpen ? '<div class="more detail">' + detailHtml(s, now, false) + '</div>' : quickHtml(s)) + '</li>';
     };
     // All sessions: grouped under headings, a folded group shows its names on one line. A filter shows one group: no headings.
@@ -1196,7 +1203,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
     const s = lay === 'split' ? list.find((x) => x.sessionId === state.selected) : null;
     setHtml($('detail'), s
-      ? '<div class="detail ' + cls(s) + '" data-id="' + esc(s.sessionId) + '">' + detailHtml(s, now, true) + '</div>'
+      ? '<div class="detail ' + cls(s) + '" data-id="' + esc(s.sessionId) + '"' + menuCtx(s) + '>' + detailHtml(s, now, true) + '</div>'
       : lay === 'split' ? '<div class="nosel">' + L().nosel + '</div>' : '');
   }
 

@@ -236,7 +236,7 @@ test('12. list layout: a click on the row opens the session (tab, folder window,
   const list: string = els.list.innerHTML;
   const row = (html: string, id: string) => ((html.split('<li ').find((x) => x.includes(`data-id="${id}"`)) ?? '').match(/<button class="row nc"[^>]*>/) ?? [''])[0];
   // the row is the way in
-  assert.equal(row(list, sid(1)), '<button class="row nc" data-act="go" data-go="openSession" title="Bấm để mở tab Claude">');
+  assert.equal(row(list, sid(1)), '<button class="row nc" data-act="go" data-go="openSession" title="Bấm để mở tab Claude" data-vscode-context="{&quot;preventDefaultContextMenuItems&quot;:true}">');
   assert.match(row(list, sid(3)), /data-go="openFolder"/, 'no Claude tab here: its folder window');
   assert.match(row(list, sid(4)), /data-go="toggleChat"/, 'ended: its chat history');
   // no blue button any more; only what the row cannot do
@@ -639,4 +639,24 @@ test('31. rename button: on a running session and on an ended one with a transcr
   assert.match(dead, /data-act="renameSession"/, 'ended: renamed through its transcript');
   const none = runBoard([{ ...base, status: 'dead', transcriptPath: undefined }], { open: [base.sessionId] }).els.list.innerHTML as string;
   assert.doesNotMatch(none, /data-act="renameSession"/, 'ended without a transcript: nothing to write to');
+});
+
+test('32. right-click menu: each session row (list and two columns) carries its context for the editor menu, escaped; rename only where the button is', () => {
+  const ctxOf = (h: string) => {
+    const m = /data-vscode-context="([^"]*)"/.exec(h);
+    assert.ok(m, 'context present');
+    return JSON.parse(m![1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+  };
+  const list = runBoard([base], {}).els.list.innerHTML as string;
+  assert.deepEqual(ctxOf(list), { webviewSection: 'session', sessionId: base.sessionId, canRename: true }, 'no editor-menu block on the row: its chat keeps Copy');
+  const hdr = /<button class="row[^>]*data-vscode-context="([^"]*)"/.exec(list);
+  assert.ok(hdr && JSON.parse(hdr[1].replace(/&quot;/g, '"')).preventDefaultContextMenuItems === true, 'the row header alone drops Cut / Copy / Paste');
+  const opened = runBoard([base], { open: [base.sessionId] }).els.list.innerHTML as string;
+  const chat = opened.slice(opened.indexOf('<div class="more detail">'));
+  assert.doesNotMatch(chat, /preventDefaultContextMenuItems/, 'nothing over the chat text blocks Copy');
+  assert.match(list, /<li class="[^"]*" data-id="[^"]+" data-vscode-context="[^"]+">/, 'well-formed attributes');
+  const none = runBoard([{ ...base, status: 'dead', transcriptPath: undefined }], {}).els.list.innerHTML as string;
+  assert.equal(ctxOf(none).canRename, false);
+  const split = runBoard([base], { layout: 'split', selected: base.sessionId });
+  assert.equal(ctxOf(split.els.detail.innerHTML as string).sessionId, base.sessionId, 'the detail pane too');
 });

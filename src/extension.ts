@@ -26,6 +26,8 @@ export function activate(ctx: vscode.ExtensionContext): void {
   let shellLast = shellStamp;
   ctx.subscriptions.push(
     vscode.commands.registerCommand('claudeSessions.open', () => hot?.app?.open()),
+    // The board's right-click menu (package.json webview/context): the clicked row's data-vscode-context.
+    vscode.commands.registerCommand('claudeSessions.renameSession', (ctx: unknown) => hot?.app?.menu?.('renameSession', ctx)),
     vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, {
       async deserializeWebviewPanel(panel) {
         hot?.app?.revive(panel);

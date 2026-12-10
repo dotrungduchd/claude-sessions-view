@@ -530,6 +530,14 @@ class Board {
     }
   }
 
+  /** The right-click menu: the row's session id comes from the webview, so it is looked up, never trusted. */
+  menu(act: 'renameSession', ctx: unknown): void {
+    const id = ctx && typeof ctx === 'object' ? (ctx as { sessionId?: unknown }).sessionId : undefined;
+    const s = typeof id === 'string' ? this.last.find((x) => x.sessionId === id) : undefined;
+    if (!s) return;
+    if (act === 'renameSession') void attempt(T().errRename, () => this.renameSession(s));
+  }
+
   repost(): void {
     this.post(this.last);
   }
@@ -550,6 +558,8 @@ class Board {
 export interface App {
   open(): void;
   revive(panel: vscode.WebviewPanel): void;
+  /** An item of the board's right-click menu, with the clicked row's context (`data-vscode-context`). Optional: an older app has none. */
+  menu?(act: 'renameSession', ctx: unknown): void;
   /** Release the open board tab without closing it (handed to the next App). */
   detachPanel(): vscode.WebviewPanel | undefined;
   /** What the next App needs to carry on: the last state of each session, so a change during the swap still notifies. */
@@ -772,6 +782,7 @@ function startIn(subs: vscode.Disposable[], carried?: Carry): App {
   return {
     open: () => Board.show(collector),
     revive: (panel) => Board.revive(panel, collector),
+    menu: (act, ctx) => Board.current?.menu(act, ctx),
     detachPanel: () => Board.detach(),
     carry: () => ({ prev }),
     dispose: () => {
