@@ -541,7 +541,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       tokFrom: (c) => ', chỉ tính từ ' + c + ' (hội thoại quá dài để đọc lùi tới 0 giờ)',
       edited: 'File đã sửa', filesBtn: (open, n, conf) => (open ? 'Ẩn' : 'Hiện') + ' ' + n + ' file đã sửa' + (conf ? ' (' + conf + ' file trùng với session khác)' : ''),
       alsoEdited: (who) => ', ' + who + ' cũng sửa', moreFiles: (n) => 'và ' + n + ' file khác', transcript: 'Hội thoại',
-      openTab: 'Mở tab Claude', openFolder: 'Mở cửa sổ thư mục', openTranscript: 'Mở file hội thoại', copyId: 'Sao chép session id', closeSession: 'Đóng session', closeTip: 'Đóng tab Claude của session này và dừng nó (hội thoại vẫn còn)',
+      openTab: 'Mở tab Claude', openFolder: 'Mở cửa sổ thư mục', openTranscript: 'Mở file hội thoại', copyId: 'Sao chép session id', rename: 'Đổi tên', renameTip: 'Đổi tên session như /rename: tên mới hiện ở tab Claude, bảng này và danh sách resume', closeSession: 'Đóng session', closeTip: 'Đóng tab Claude của session này và dừng nó (hội thoại vẫn còn)',
       info: 'Thông tin session', hideInfo: 'Ẩn thông tin session',
       summary: (c) => c.total + ' session: ' + (c.waiting ? '<span class="waitsum">' + c.waiting + ' chờ bạn duyệt</span>, ' : '') +
         (c.busy ? '<b>' + c.busy + ' đang làm</b>, ' : '0 đang làm, ') + c.idle + ' rảnh' + (c.dead ? ', ' + c.dead + ' đã tắt' : '') + (c.unknown ? ', ' + c.unknown + ' không rõ' : '') +
@@ -572,7 +572,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       tokFrom: (c) => ', counted from ' + c + ' only (transcript too long to read back to midnight)',
       edited: 'Edited files', filesBtn: (open, n, conf) => (open ? 'Hide' : 'Show') + ' ' + n + (n === 1 ? ' edited file' : ' edited files') + (conf ? ' (' + conf + ' also edited by another session)' : ''),
       alsoEdited: (who) => ', also edited by ' + who, moreFiles: (n) => 'and ' + n + ' more', transcript: 'Transcript',
-      openTab: 'Open Claude tab', openFolder: 'Open folder window', openTranscript: 'Open transcript', copyId: 'Copy session id', closeSession: 'Close session', closeTip: 'Close the Claude tab of this session and stop it (the conversation is kept)',
+      openTab: 'Open Claude tab', openFolder: 'Open folder window', openTranscript: 'Open transcript', copyId: 'Copy session id', rename: 'Rename', renameTip: 'Rename the session like /rename: the new name shows on the Claude tab, this board and the resume list', closeSession: 'Close session', closeTip: 'Close the Claude tab of this session and stop it (the conversation is kept)',
       info: 'Session info', hideInfo: 'Hide session info',
       summary: (c) => c.total + (c.total === 1 ? ' session: ' : ' sessions: ') + (c.waiting ? '<span class="waitsum">' + c.waiting + ' waiting for you</span>, ' : '') +
         (c.busy ? '<b>' + c.busy + ' working</b>, ' : '0 working, ') + c.idle + ' idle' + (c.dead ? ', ' + c.dead + ' ended' : '') + (c.unknown ? ', ' + c.unknown + ' unknown' : '') +
@@ -899,12 +899,15 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     return '<button class="b' + (small ? ' small' : '') + ' chatbtn" data-act="toggleChat" aria-expanded="' + isOpen + '">' + (isOpen ? L().chatHide : L().chatShow) + '</button>';
   }
 
+  const canRename = (s) => s.status !== 'dead' || !!s.transcriptPath;
+
   function actionsHtml(s, inList) {
     return '<div class="actions">' + (inList ? chatBtn(true, false) : '') +
         (isDone(s) ? '<button class="b seenbtn" data-act="markSeen">' + L().markSeen + '</button>' : '') +
         (s.canOpenTab && !inList ? '<button class="b primary" data-act="openSession">' + L().openTab + '</button>' : '') + // list: the row opens it
         (s.here ? '' : '<button class="b' + (s.canOpenTab || inList ? '' : ' primary') + '" data-act="openFolder">' + L().openFolder + '</button>') +
         (s.transcriptPath ? '<button class="b" data-act="openTranscript">' + L().openTranscript + '</button>' : '') +
+        (canRename(s) ? '<button class="b" data-act="renameSession" title="' + esc(L().renameTip) + '">' + L().rename + '</button>' : '') +
         '<button class="b" data-act="copyId">' + L().copyId + '</button>' +
         '<button class="b" data-act="toggleInfo" aria-expanded="' + infoOpen.has(s.sessionId) + '">' + (infoOpen.has(s.sessionId) ? L().hideInfo : L().info) + '</button>' +
         (s.status !== 'dead' ? '<button class="b stop" data-act="closeSession" title="' + esc(L().closeTip) + '">' + L().closeSession + '</button>' : '') +

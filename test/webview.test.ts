@@ -628,3 +628,15 @@ test('30. replies only: off by default; on, the chat drops the step counts, the 
   const kept = keptAll.slice(keptAll.indexOf('<div class="chat"'));
   assert.doesNotMatch(kept, /class="tool"|data-act="toggleSteps"/, 'kept from the saved state, even with steps opened earlier');
 });
+
+test('31. rename button: on a running session and on an ended one with a transcript; posts renameSession', () => {
+  const r = runBoard([base], { open: [base.sessionId] });
+  const h = r.els.list.innerHTML as string;
+  assert.match(h, /data-act="renameSession"[^>]*>Đổi tên</);
+  r.clickAct(base.sessionId, { act: 'renameSession' });
+  assert.deepEqual(r.posted.filter((m) => m.type === 'renameSession').map((m) => m.sessionId), [base.sessionId], 'the click asks the extension, for this session');
+  const dead = runBoard([{ ...base, status: 'dead' }], { open: [base.sessionId] }).els.list.innerHTML as string;
+  assert.match(dead, /data-act="renameSession"/, 'ended: renamed through its transcript');
+  const none = runBoard([{ ...base, status: 'dead', transcriptPath: undefined }], { open: [base.sessionId] }).els.list.innerHTML as string;
+  assert.doesNotMatch(none, /data-act="renameSession"/, 'ended without a transcript: nothing to write to');
+});

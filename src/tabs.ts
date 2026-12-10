@@ -83,7 +83,7 @@ export function readWindows(dir = tabsDir(), isAlive = alive, now = Date.now()):
         if (now - st.mtimeMs > 3600e3) fs.rmSync(file, { force: true }); // left by a crash between write and rename
         continue;
       }
-      if (/^close-\d+-[0-9a-f]+\.json$/.test(n)) {
+      if (/^(close|rename)-\d+-[0-9a-f]+\.json$/.test(n)) {
         if (now - st.mtimeMs > 2 * CLOSE_TTL_MS) fs.rmSync(file, { force: true }); // its window never took it
         continue;
       }
@@ -158,7 +158,6 @@ export function tabsOf(sessionId: string, sessions: Tabbed, wins: WindowTabs[], 
 
 /** A close request older than this is ignored (the window was busy or gone; the person has moved on). */
 export const CLOSE_TTL_MS = 30e3;
-const closeName = (pid: number) => new RegExp('^close-' + pid + '-[0-9a-f]+\\.json$');
 
 /** Ask the window with this pid to close its Claude tab with this exact title. */
 export function requestClose(pid: number, label: string, dir = tabsDir(), now = Date.now()): void {
@@ -167,7 +166,22 @@ export function requestClose(pid: number, label: string, dir = tabsDir(), now = 
 
 /** The tab titles other windows asked this window to close; each request is read once and removed. */
 export function takeCloseRequests(pid = process.pid, dir = tabsDir(), now = Date.now()): string[] {
-  const out: string[] = [];
+  return takeRequests('close', ['label'], pid, dir, now).map((r) => r.label);
+}
+
+/** Ask the window with this pid to rename its Claude tab of this session (that window shows Claude's own name box). */
+export function requestRename(pid: number, sessionId: string, label: string, dir = tabsDir(), now = Date.now()): void {
+  writePrivate(path.join(dir, 'rename-' + pid + '-' + crypto.randomBytes(4).toString('hex') + '.json'), JSON.stringify({ sessionId, label, at: now }));
+}
+
+/** The sessions other windows asked this window to rename; each request is read once and removed. */
+export function takeRenameRequests(pid = process.pid, dir = tabsDir(), now = Date.now()): Array<{ sessionId: string; label: string }> {
+  return takeRequests('rename', ['sessionId', 'label'], pid, dir, now).map((r) => ({ sessionId: r.sessionId, label: r.label }));
+}
+
+/** Requests `<kind>-<pid>-<hex>.json` for this window, fresh and with every field a string; each is read once and removed. */
+function takeRequests(kind: 'close' | 'rename', fields: string[], pid: number, dir: string, now: number): Array<Record<string, string>> {
+  const out: Array<Record<string, string>> = [];
   let names: string[];
   try {
     const st = fs.lstatSync(dir);
@@ -176,7 +190,7 @@ export function takeCloseRequests(pid = process.pid, dir = tabsDir(), now = Date
   } catch {
     return [];
   }
-  const mine = closeName(pid);
+  const mine = new RegExp('^' + kind + '-' + pid + '-[0-9a-f]+\\.json$');
   for (const n of names) {
     if (!mine.test(n)) continue;
     const file = path.join(dir, n);
@@ -189,7 +203,7 @@ export function takeCloseRequests(pid = process.pid, dir = tabsDir(), now = Date
     }
     try {
       const r = JSON.parse(fs.readFileSync(taken, 'utf8'));
-      if (typeof r?.label === 'string' && typeof r.at === 'number' && Math.abs(now - r.at) < CLOSE_TTL_MS) out.push(r.label);
+      if (r && fields.every((f) => typeof r[f] === 'string') && typeof r.at === 'number' && Math.abs(now - r.at) < CLOSE_TTL_MS) out.push(r);
     } catch {
       /* broken: dropped */
     } finally {
@@ -197,4 +211,18 @@ export function takeCloseRequests(pid = process.pid, dir = tabsDir(), now = Date
     }
   }
   return out;
+}
+
+export type RenameRoute = 'ended' | 'stale' | 'here' | 'there' | 'terminal' | 'unclear';
+/**
+ * How a session is renamed. `running`: a process of it answers right now (checked at click time, not the last read).
+ * Ended → the board writes its transcript. Running but shown as ended → stale (try again). Running with one Claude tab → that tab's window (this one or another).
+ * Running from the editor with no tab told apart (two tabs with the same title) → unclear. Otherwise a terminal.
+ */
+export function renameRoute(running: boolean, entrypoint: string | undefined, tabs: Array<{ pid: number }>, me = process.pid, shownEnded = false): RenameRoute {
+  if (!running) return 'ended';
+  if (shownEnded) return 'stale'; // the last read called it ended (ps failed): its tabs were not matched
+  if (tabs.some((t) => t.pid === me)) return 'here';
+  if (tabs.length) return 'there';
+  return entrypoint === undefined || entrypoint === EDITOR_ENTRYPOINT ? 'unclear' : 'terminal'; // no entrypoint: an older editor session, as tab matching takes it
 }

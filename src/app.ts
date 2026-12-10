@@ -3,10 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { collect, readSessionFiles, SessionView, stillSameProcess, TranscriptReader } from './sessions';
+import { appendCustomTitle, cleanTitle, collect, MAX_TITLE, readSessionFiles, SessionView, stillSameProcess, TranscriptReader } from './sessions';
 import { boardHtml } from './webview';
 import { cachePath, loadCache, saveCache, scan, totals, UsageTotals } from './usage';
-import { EDITOR_ENTRYPOINT, HEARTBEAT_MS, placeSessions, readWindows, requestClose, tabsDir, tabsOf, takeCloseRequests, WindowTabs, writePrivate } from './tabs';
+import { EDITOR_ENTRYPOINT, HEARTBEAT_MS, placeSessions, readWindows, requestClose, renameRoute, requestRename, tabsDir, tabsOf, takeCloseRequests, takeRenameRequests, WindowTabs, writePrivate } from './tabs';
 import { okChat, okProxy, okRelay, okToken, sendTelegram, telegramText } from './telegram';
 import { shell } from './reload';
 import { claimOnce, diffEvents, NotifyEvent, pruneClaims, Snap, snap, speechText } from './notify';
@@ -53,6 +53,12 @@ const TEXT = {
     testPopup: 'Claude Sessions: popup thử. Popup chạy.', testVoice: 'đọc to ✓', testChime: 'đọc to ✗ (chỉ có tiếng chuông)', testNoSound: 'đọc to ✗ (không phát được âm thanh)', testNone: 'chưa tick kênh nào cho "Session xong việc"',
     tgBadKey: 'Khoá chỉ gồm ký tự ASCII nhìn thấy được, không xuống dòng', tgChange: 'Đổi cài đặt Telegram', tgRemove: 'Gỡ Telegram (xoá token, chat id, proxy)', tgRemoved: 'Đã gỡ Telegram.',
     tgSent: 'Đã gửi tin thử qua Telegram.', tgSending: 'Đang gửi tin thử qua Telegram…', tgFailed: (m: string) => `Không gửi được Telegram: ${m}`,
+    errRename: 'Không đổi được tên session', renameAsk: (name: string) => `Tên mới cho session "${name}"`, renameEmpty: 'Nhập một tên',
+    renamed: (name: string) => `Đã đổi tên session thành "${name}"`, renameThere: 'Nhập tên mới ở cửa sổ đang mở tab Claude của session này',
+    renameStale: 'Session này vẫn đang chạy nhưng bảng chưa cập nhật: thử lại sau vài giây.',
+    renameResumed: 'Session vừa được mở lại nên không đổi tên từ bảng: đổi tên ngay trong tab Claude của nó.',
+    renameUnclear: (name: string) => `Không phân biệt được tab Claude của "${name}" (có hai tab cùng tên): đổi tên ngay trong tab đó (Claude Code: Rename Session Tab).`,
+    renameCli: (name: string) => `Session "${name}" đang chạy ngoài tab Claude (terminal): gõ /rename <tên mới> trong session đó.`,
     errClose: 'Không đóng được session', closed: (name: string) => `Đã đóng session "${name}"`, closeYes: 'Đóng session',
     closeAsk: (name: string) => `Đóng tab và dừng Claude "${name}"? Session này có thể đang làm dở (hoặc là job / session terminal). Hội thoại vẫn còn, có thể mở lại sau.`,
     barWaiting: (n: number) => `$(bell) Claude ${n} chờ bạn duyệt`, barBusy: (n: number) => `$(pulse) Claude ${n} đang làm`, barIdle: (n: number) => `$(circle-outline) Claude ${n} rảnh`,
@@ -76,6 +82,12 @@ const TEXT = {
     testPopup: 'Claude Sessions: test popup. Popups work.', testVoice: 'read aloud ✓', testChime: 'read aloud ✗ (chime only)', testNoSound: 'read aloud ✗ (no sound played)', testNone: 'no channel ticked for "A session finishes"',
     tgBadKey: 'A key is visible ASCII characters only, no line breaks', tgChange: 'Change Telegram settings', tgRemove: 'Remove Telegram (token, chat id, proxy)', tgRemoved: 'Telegram removed.',
     tgSent: 'Test message sent to Telegram.', tgSending: 'Sending a test message to Telegram…', tgFailed: (m: string) => `Could not send to Telegram: ${m}`,
+    errRename: 'Could not rename the session', renameAsk: (name: string) => `New name for session "${name}"`, renameEmpty: 'Enter a name',
+    renamed: (name: string) => `Session renamed to "${name}"`, renameThere: 'Type the new name in the window that has this session\'s Claude tab',
+    renameStale: 'This session is still running but the board is not up to date yet: try again in a few seconds.',
+    renameResumed: 'The session was just resumed, so the board does not rename it: rename it in its Claude tab.',
+    renameUnclear: (name: string) => `Cannot tell which Claude tab is "${name}" (two tabs share the title): rename it in that tab (Claude Code: Rename Session Tab).`,
+    renameCli: (name: string) => `Session "${name}" runs outside a Claude tab (terminal): type /rename <new name> in that session.`,
     errClose: 'Could not close the session', closed: (name: string) => `Closed session "${name}"`, closeYes: 'Close session',
     closeAsk: (name: string) => `Close the tab and stop Claude "${name}"? It may be in the middle of work (or is a job / terminal session). The conversation is kept and can be resumed.`,
     barWaiting: (n: number) => `$(bell) Claude ${n} waiting for you`, barBusy: (n: number) => `$(pulse) Claude ${n} working`, barIdle: (n: number) => `$(circle-outline) Claude ${n} idle`,
@@ -421,6 +433,8 @@ class Board {
       }
       case 'closeSession':
         return attempt(T().errClose, () => this.closeSession(s));
+      case 'renameSession':
+        return attempt(T().errRename, () => this.renameSession(s));
       case 'copyId':
         await vscode.env.clipboard.writeText(s.sessionId);
         void vscode.window.setStatusBarMessage(T().copied, 2000);
@@ -466,6 +480,53 @@ class Board {
       this.collector.tick();
     } finally {
       this.closing.delete(s.sessionId);
+    }
+  }
+
+  /**
+   * Rename a session the way Claude Code does. Running with a Claude tab: Claude's own "Rename Session Tab"
+   * (it writes the transcript, retitles the tab and tells the CLI) in the window that has the tab. Ended: the
+   * board appends the same `custom-title` line to the transcript. Running in a terminal: only /rename there can.
+   */
+  private renaming = new Set<string>();
+  private async renameSession(s: SessionView): Promise<void> {
+    if (this.renaming.has(s.sessionId)) return; // a second click while a name box is open: ignored
+    this.renaming.add(s.sessionId);
+    try {
+      // Running or not is checked now, from the session files and the pids (no ps): the last read can call a
+      // live session ended when ps failed, and the board must never write into a live transcript.
+      const tabs = tabsOf(s.sessionId, this.last, readWindows(), realLower);
+      const route = renameRoute(sessionRunning(s.sessionId), s.entrypoint, tabs, process.pid, s.status === 'dead');
+      log?.info(`[rename] "${s.name}" ${s.sessionId}: ${route}`);
+      if (route === 'ended') {
+        if (!s.transcriptPath) return;
+        const typed = await vscode.window.showInputBox({
+          prompt: T().renameAsk(s.name), value: s.name, ignoreFocusOut: true,
+          validateInput: (v) => (cleanTitle(v) ? ([...v.trim()].length > MAX_TITLE ? `≤ ${MAX_TITLE}` : undefined) : T().renameEmpty),
+        });
+        const name = cleanTitle(typed);
+        if (!name || name === s.name) return;
+        if (sessionRunning(s.sessionId)) { // resumed while the box was open
+          void vscode.window.showWarningMessage(T().renameResumed);
+          return;
+        }
+        appendCustomTitle(path.join(claudeDir(), 'projects'), s.transcriptPath, s.sessionId, name);
+        void vscode.window.setStatusBarMessage(T().renamed(name), 3000);
+        this.collector.tick();
+      } else if (route === 'here') {
+        await renameTabHere(s.sessionId, tabs.find((t) => t.pid === process.pid)!.label);
+      } else if (route === 'there') {
+        requestRename(tabs[0].pid, s.sessionId, tabs[0].label);
+        void vscode.window.showInformationMessage(T().renameThere);
+      } else if (route === 'stale') {
+        void vscode.window.showInformationMessage(T().renameStale);
+      } else if (route === 'unclear') {
+        void vscode.window.showInformationMessage(T().renameUnclear(s.name));
+      } else {
+        void vscode.window.showInformationMessage(T().renameCli(s.name));
+      }
+    } finally {
+      this.renaming.delete(s.sessionId);
     }
   }
 
@@ -520,6 +581,44 @@ async function timed(what: string, s: SessionView, f: () => Promise<void>): Prom
 }
 
 const CLAUDE_TAB = /claudeVSCodePanel$/;
+
+/** A process of this session answers right now (signal 0; EPERM counts as alive). A reused pid says yes: the safe side. */
+function sessionRunning(sessionId: string): boolean {
+  return readSessionFiles(path.join(claudeDir(), 'sessions')).some((f) => {
+    if (f.sessionId !== sessionId || !Number.isInteger(f.pid) || f.pid <= 0) return false;
+    try {
+      process.kill(f.pid, 0);
+      return true;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'EPERM';
+    }
+  });
+}
+
+/**
+ * Focus this window's Claude tab of the session, then run Claude's own "Rename Session Tab" on it (its name box,
+ * transcript line, tab title and CLI name all stay in step).
+ */
+async function renameTabHere(sessionId: string, label: string): Promise<void> {
+  await vscode.commands.executeCommand(CLAUDE_OPEN_SESSION, sessionId);
+  // The command acts on the active Claude tab: run it only once that is this session's tab (at most 2 s), so
+  // another session is never renamed by mistake.
+  const isIt = () => {
+    const t = vscode.window.tabGroups.activeTabGroup.activeTab;
+    return !!t && t.input instanceof vscode.TabInputWebview && CLAUDE_TAB.test(t.input.viewType) && t.label === label;
+  };
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 20 && !isIt(); i++) await sleep(100);
+  // Claude picks the panel it thinks is active, which it learns a moment after the tab bar: give it that moment,
+  // then look again.
+  if (isIt()) await sleep(300);
+  if (!isIt()) {
+    log?.warn(`[rename] ${sessionId}: its tab "${label}" did not come to the front, not renamed`);
+    void vscode.window.showWarningMessage(T().errRename);
+    return;
+  }
+  await vscode.commands.executeCommand('claude-vscode.renameSessionTab');
+}
 
 /** Close this window's Claude tabs with these exact titles. */
 async function closeClaudeTabs(labels: string[]): Promise<void> {
@@ -576,6 +675,11 @@ function publishTabs(subs: vscode.Disposable[]): void {
     if (labels.length) {
       log?.info(`[close] closing ${labels.length} tab(s) asked by the board`);
       void closeClaudeTabs(labels).then(undefined, (e) => log?.warn(`[close] ${e instanceof Error ? e.message : e}`));
+    }
+    const [ask] = takeRenameRequests(); // one name box at a time; a second request in the same instant is dropped
+    if (ask) {
+      log?.info(`[rename] ${ask.sessionId}: asked by the board`);
+      void renameTabHere(ask.sessionId, ask.label).then(undefined, (e) => log?.warn(`[rename] ${e instanceof Error ? e.message : e}`));
     }
   };
   const arm = () => {

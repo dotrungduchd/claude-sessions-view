@@ -54,6 +54,8 @@ export interface TranscriptInfo {
   lastActionReply?: boolean;
   lastActionAt?: number;
   title?: string;
+  /** The last name set by /rename or the board (a `custom-title` line). */
+  customTitle?: string;
   /** Times (ms) of the user/assistant entries seen in the activity window. */
   times: number[];
   /** The latest prompt, then the last RECENT_TURNS steps since it, oldest first. */
@@ -412,7 +414,7 @@ export function actionText(content: unknown): string | undefined {
 export function applyEntry(info: TranscriptInfo, d: any): void {
   if (!d || typeof d !== 'object' || d.isSidechain) return;
   const t = typeof d.timestamp === 'string' ? Date.parse(d.timestamp) : NaN;
-  if (d.type === 'custom-title' && d.customTitle) info.title = d.customTitle;
+  if (d.type === 'custom-title' && typeof d.customTitle === 'string' && d.customTitle) info.title = info.customTitle = d.customTitle;
   else if (d.type === 'ai-title' && d.aiTitle && !info.title) info.title = d.aiTitle;
   // A message the person sent while Claude was working ("absorbed mid-turn").
   const a = d.type === 'attachment' ? d.attachment : undefined;
@@ -840,6 +842,9 @@ export function collect(
             if (agents.length || shells.length) v.background = { shells: shells.length, agents };
           }
           if (!s.name && r.info.title) v.name = r.info.title;
+          // An ended session renamed after it ended (the board writes the name into its transcript; the
+          // session file of the gone process still has the old one).
+          if (status === 'dead' && r.info.customTitle) v.name = r.info.customTitle;
         }
       }
     }
@@ -887,4 +892,41 @@ export function reposOf(files: string[], cache?: Map<string, string | null>): st
     if (out.length === 3) break;
   }
   return out;
+}
+
+/** Longest session name the board writes. */
+export const MAX_TITLE = 120;
+
+/** A name typed by the person, made safe to store: one line, no control characters, at most MAX_TITLE. Empty: undefined. */
+export function cleanTitle(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const t = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t ? [...t].slice(0, MAX_TITLE).join('').trim() : undefined;
+}
+
+/**
+ * Rename an ended session the way Claude Code's /rename does: append a `custom-title` line to its transcript.
+ * Only a regular file `<sessionId>.jsonl` inside `projectsDir` (no link); throws otherwise.
+ */
+export function appendCustomTitle(projectsDir: string, file: string, sessionId: string, title: string): void {
+  const name = cleanTitle(title);
+  if (!name) throw new Error('empty name');
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId) || path.basename(file) !== sessionId + '.jsonl') throw new Error('not this session\'s transcript');
+  const root = fs.realpathSync(projectsDir);
+  const real = fs.realpathSync(file);
+  if (!real.startsWith(root + path.sep) || !fs.lstatSync(file).isFile()) throw new Error('transcript outside the projects folder');
+  // The transcript ends with a newline when Claude Code wrote it last; add one if a write was cut.
+  const fd = fs.openSync(real, 'a+');
+  try {
+    const size = fs.fstatSync(fd).size;
+    let lead = '';
+    if (size > 0) {
+      const b = Buffer.alloc(1);
+      fs.readSync(fd, b, 0, 1, size - 1);
+      if (b[0] !== 0x0a) lead = '\n';
+    }
+    fs.writeSync(fd, lead + JSON.stringify({ type: 'custom-title', customTitle: name, sessionId }) + '\n');
+  } finally {
+    fs.closeSync(fd);
+  }
 }

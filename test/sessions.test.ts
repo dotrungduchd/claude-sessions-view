@@ -6,7 +6,7 @@ import * as path from 'path';
 import {
   sameProcess, processStarts, isAlive, parsePs,
   waitingHint, WAIT_HINT_MS, activeAgents, AGENT_ACTIVE_MS, callState, dayKey, tidy,
-  actionText, actionInfo, applyEntry, buckets, BUCKET_MS, collect, projectSlug, promptText, TranscriptInfo, TranscriptReader,
+  actionText, actionInfo, appendCustomTitle, applyEntry, cleanTitle, MAX_TITLE, buckets, BUCKET_MS, collect, projectSlug, promptText, TranscriptInfo, TranscriptReader,
 } from '../src/sessions';
 
 function tmpClaude() {
@@ -280,4 +280,37 @@ test('21. history: each new prompt files the previous exchange (prompt, last rep
   assert.deepEqual(info.history![29], { prompt: { who: 'you', text: 'hỏi 31', at: Date.parse('2026-12-02T06:00:00Z') }, reply: { who: 'claude', text: 'đáp 31', at: Date.parse('2026-12-02T06:00:02Z') }, steps: 2 });
   assert.equal(info.history![0].prompt.text, 'hỏi 2');
   assert.equal(info.recent![0].text, 'hỏi 32', 'the current exchange is not in the history');
+});
+
+test('22. rename: cleanTitle makes one safe line; appendCustomTitle writes a /rename line; an ended session shows it', () => {
+  assert.equal(cleanTitle('  báo cáo\n quý 4\t '), 'báo cáo quý 4');
+  assert.equal(cleanTitle('a\u0000b\u2028c'), 'a b c');
+  assert.equal(cleanTitle('   '), undefined);
+  assert.equal(cleanTitle(42), undefined);
+  assert.equal([...cleanTitle('ố'.repeat(300))!].length, MAX_TITLE);
+  const dir = tmpClaude();
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const proj = path.join(dir, 'projects', projectSlug('/w/r'));
+  fs.mkdirSync(proj);
+  const mk = (pid: number, name: string) =>
+    fs.writeFileSync(path.join(dir, 'sessions', pid + '.json'), JSON.stringify({ pid, sessionId: sid(pid), cwd: '/w/r', name, status: 'idle', updatedAt: now - 60e3 }));
+  mk(1, 'old live'); mk(2, 'old dead');
+  for (const p of [1, 2]) fs.writeFileSync(path.join(proj, sid(p) + '.jsonl'), user('hi', '2026-12-02T11:59:00Z').trimEnd()); // last line cut: no newline
+  const tp = (p: number) => path.join(proj, sid(p) + '.jsonl');
+  appendCustomTitle(path.join(dir, 'projects'), tp(1), sid(1), ' new\nlive ');
+  appendCustomTitle(path.join(dir, 'projects'), tp(2), sid(2), 'new dead');
+  const lines = fs.readFileSync(tp(2), 'utf8').split('\n');
+  assert.equal(lines.length, 3, 'a newline is added before the line, and after it');
+  assert.deepEqual(JSON.parse(lines[1]), { type: 'custom-title', customTitle: 'new dead', sessionId: sid(2) });
+  const v = collect(dir, new TranscriptReader(), { now, live: () => new Set([1]) });
+  assert.equal(v.find((x) => x.pid === 1)!.name, 'old live', 'a running session keeps the name its process reports');
+  assert.equal(v.find((x) => x.pid === 2)!.name, 'new dead', 'an ended session shows the name written after it ended');
+  assert.throws(() => appendCustomTitle(path.join(dir, 'projects'), tp(1), sid(2), 'x'), /not this session/);
+  assert.throws(() => appendCustomTitle(path.join(dir, 'projects'), tp(1), sid(1), ' '), /empty/);
+  const outside = path.join(dir, sid(3) + '.jsonl');
+  fs.writeFileSync(outside, '');
+  assert.throws(() => appendCustomTitle(path.join(dir, 'projects'), outside, sid(3), 'x'), /outside/);
+  fs.symlinkSync(outside, path.join(proj, sid(4) + '.jsonl'));
+  assert.throws(() => appendCustomTitle(path.join(dir, 'projects'), path.join(proj, sid(4) + '.jsonl'), sid(4), 'x'), /outside/, 'a link out is refused');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

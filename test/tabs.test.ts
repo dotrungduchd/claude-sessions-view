@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { stillSameProcess } from '../src/sessions';
-import { CLOSE_TTL_MS, HEARTBEAT_MS, placeSessions, privateDir, readWindows, requestClose, tabsOf, tabTitle, takeCloseRequests, WindowTabs, writePrivate } from '../src/tabs';
+import { CLOSE_TTL_MS, HEARTBEAT_MS, placeSessions, privateDir, readWindows, requestClose, renameRoute, requestRename, tabsOf, tabTitle, takeCloseRequests, takeRenameRequests, WindowTabs, writePrivate } from '../src/tabs';
 
 const S = [
   { sessionId: 'a', name: 'review prod watch', cwd: '/w/ass-api' },
@@ -134,4 +134,38 @@ test('6. close requests: only the addressed window takes them, once; old or brok
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('8. rename requests: only the addressed window takes them, once, with the session and its tab title; never mixed with close requests', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csv-rename-'));
+  try {
+    const now = Date.now();
+    requestRename(31, 'sid-a', 'review prod watch', dir, now);
+    requestRename(31, 'sid-old', 'old', dir, now - CLOSE_TTL_MS - 1);
+    requestClose(31, 'a close', dir, now);
+    fs.writeFileSync(path.join(dir, 'rename-31-ab.json'), JSON.stringify({ sessionId: 'x', at: now })); // no label: dropped
+    assert.deepEqual(takeRenameRequests(32, dir, now), [], 'another window takes nothing');
+    assert.deepEqual(takeRenameRequests(31, dir, now), [{ sessionId: 'sid-a', label: 'review prod watch' }]);
+    assert.deepEqual(takeRenameRequests(31, dir, now), [], 'read once');
+    assert.deepEqual(takeCloseRequests(31, dir, now), ['a close'], 'the close request is still there');
+    requestRename(33, 'sid-b', 'never taken', dir, now);
+    const old = path.join(dir, fs.readdirSync(dir).find((n) => n.startsWith('rename-33-'))!);
+    const t = (now - 3 * CLOSE_TTL_MS) / 1000;
+    fs.utimesSync(old, t, t);
+    readWindows(dir, () => true, now);
+    assert.equal(fs.existsSync(old), false, 'a stale rename request is cleaned like a close request');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('9. rename route: ended only when no process answers now; a tab here or elsewhere; an editor session without a told-apart tab is unclear, not a terminal', () => {
+  assert.equal(renameRoute(false, 'claude-vscode', [{ pid: 7 }], 7), 'ended');
+  assert.equal(renameRoute(true, 'claude-vscode', [{ pid: 9 }, { pid: 7 }], 7), 'here');
+  assert.equal(renameRoute(true, 'claude-vscode', [{ pid: 9 }], 7), 'there');
+  assert.equal(renameRoute(true, 'claude-vscode', [], 7), 'unclear');
+  assert.equal(renameRoute(true, 'cli', [], 7), 'terminal');
+  assert.equal(renameRoute(true, undefined, [], 7), 'unclear', 'no entrypoint: an older editor session');
+  assert.equal(renameRoute(true, 'claude-vscode', [], 7, true), 'stale', 'running but the last read said ended');
+  assert.equal(renameRoute(false, 'claude-vscode', [], 7, true), 'ended');
 });
