@@ -594,3 +594,37 @@ test('29. Telegram: a column next to popup and sound, off by default and locked 
   r.els.ntest.on.click();
   assert.equal(r.posted.filter((m) => m.type === 'notifyTest').length, 1, 'the test button asks the extension');
 });
+
+test('30. replies only: off by default; on, the chat drops the step counts, the steps button and tool lines but keeps what Claude wrote; the choice is kept', () => {
+  const hist = [{ prompt: { who: 'you', text: 'câu cũ' }, reply: { who: 'claude', text: 'đáp cũ' }, steps: 7 }];
+  const s = { ...base, history: hist, historyCount: 1 };
+  const off = runBoard([s], { open: [base.sessionId] });
+  assert.deepEqual(off.errors, []);
+  assert.equal(off.els.replies.checked, false, 'off by default');
+  assert.match(off.els.list.innerHTML, /7 bước/);
+  assert.match(off.els.list.innerHTML, /Hiện 2 bước Claude đã làm/);
+  off.change('replies', 'on', true);
+  const all_: string = off.els.list.innerHTML;
+  const h = all_.slice(all_.indexOf('<div class="chat"'));
+  assert.ok(h.startsWith('<div class="chat"'), 'chat shown');
+  assert.equal(off.els.replies.checked, true);
+  assert.doesNotMatch(h, /\d+ bước|data-act="toggleSteps"|class="tool"|Bash: ls/, 'no steps, no button, no tool line');
+  assert.match(h, /đáp cũ/, 'earlier reply kept');
+  assert.match(h, /class="msg claude step"><div class="who">Claude<\/div><div class="txt"><p>giữa chừng/, 'text written along the way kept');
+  assert.match(h, /class="msg claude current"><div class="who">Claude<\/div><div class="txt"><p>trả lời <b>x<\/b>/, 'last reply once, as before');
+  assert.equal((h.match(/trả lời <b>x<\/b>/g) ?? []).length, 1, 'the last reply is not repeated as a step');
+  // waiting for approval: a tool call came after the reply, so the reply is not the last turn — still shown once
+  const wait = { ...base, status: 'waiting', recent: [{ who: 'you', text: 'q' }, { who: 'claude', text: 'Mình chạy test.', at: 5 }, { who: 'tool', text: 'Bash: npm test' }], lastReply: { who: 'claude', text: 'Mình chạy test.', at: 5 }, steps: 2 };
+  const wAll = runBoard([wait], { open: [base.sessionId], replies: true }).els.list.innerHTML as string;
+  const w = wAll.slice(wAll.indexOf('<div class="chat"'));
+  assert.equal((w.match(/Mình chạy test\./g) ?? []).length, 1, 'reply not repeated when a tool call follows it');
+  assert.doesNotMatch(w, /class="tool"/);
+  // a long turn: the window lost older steps, and the page says so
+  const long = { ...base, steps: 30 };
+  const lAll = runBoard([long], { open: [base.sessionId], replies: true }).els.list.innerHTML as string;
+  assert.match(lAll.slice(lAll.indexOf('<div class="chat"')), /Chữ ở các bước cũ hơn của lượt này đã bị lược/);
+  assert.doesNotMatch(h, /bị lược/, 'no note when every step is in the window');
+  const keptAll = runBoard([s], { open: [base.sessionId], replies: true, steps: [base.sessionId] }).els.list.innerHTML as string;
+  const kept = keptAll.slice(keptAll.indexOf('<div class="chat"'));
+  assert.doesNotMatch(kept, /class="tool"|data-act="toggleSteps"/, 'kept from the saved state, even with steps opened earlier');
+});

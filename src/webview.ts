@@ -461,6 +461,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       <span class="orow"><span class="evl" id="vol-l"></span><input type="range" id="vol" class="vol" min="0.1" max="2" step="0.05"><span id="volv" class="volv"></span></span>
       <label class="orow cuterow"><input type="checkbox" id="cute"><span class="evl" id="cute-l"></span></label>
       <label class="orow cuterow"><input type="checkbox" id="chart"><span class="evl" id="chart-l"></span></label>
+      <label class="orow cuterow"><input type="checkbox" id="replies"><span class="evl" id="replies-l"></span></label>
       <hr class="osep">
       <span class="seg" id="seg-layout" role="group">
         <button id="lay-list" data-layout="list"></button><button id="lay-split" data-layout="split"></button>
@@ -499,7 +500,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   let tgReady = false; // a bot token and a chat id are set (extension side)
   const okVol = (v) => typeof v === 'number' && v >= 0.1 && v <= 2;
   let volume = 1; // claudeSessions.soundVolume: afplay's -v, 1 = the system sound as is
-  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460, cute: true, chart: false }, vscode.getState() || {});
+  const state = Object.assign({ open: [], files: [], steps: [], hist: [], layout: 'list', align: 'right', selected: null, leftW: 460, cute: true, chart: false, replies: false }, vscode.getState() || {});
   state.opts = false; state.sum = false; // the panels open on demand, never on load
   const open = new Set(state.open);
   const filesOpen = new Set(state.files);
@@ -509,7 +510,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // seen[id] = the idle time the person has looked at; a later idle time = finished and not yet seen.
   const seen = Object.assign({}, state.seen || {});
   let filter = state.filter || 'all';
-  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], cute: !!state.cute, chart: !!state.chart, selected: state.selected, leftW: state.leftW });
+  const save = () => vscode.setState({ open: [...open], files: [...filesOpen], steps: [...stepsOpen], hist: [...histOpen], info: [...infoOpen], seen, filter, layout: state.layout, align: state.align, collapsed: [...collapsed], cute: !!state.cute, chart: !!state.chart, replies: !!state.replies, selected: state.selected, leftW: state.leftW });
   let data = { now: Date.now(), sessions: [] };
   let receivedAt = Date.now();
   let gotData = false;
@@ -518,7 +519,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   /* Every visible word, in both languages. Functions get numbers or ALREADY-ESCAPED text. */
   const I18N = {
     vi: {
-      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', chart: 'Biểu đồ hoạt động 6 giờ', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
+      locale: 'vi-VN', replyPrefix: 'Trả lời: ', markSeen: 'Đánh dấu đã xem', chatShow: 'Lịch sử chat', cute: 'Nhân vật (vui mắt)', chart: 'Biểu đồ hoạt động 6 giờ', replies: 'Lịch sử chat: chỉ hiện câu trả lời (ẩn các bước)', olderSteps: 'Chữ ở các bước cũ hơn của lượt này đã bị lược', repoTip: (r) => 'Đã sửa code ở ' + r, groups: { need: 'Cần bạn', done: 'Vừa xong', run: 'Đang chạy', idle: 'Rảnh', dead: 'Đã kết thúc' }, opening: 'Đang mở…', chatHide: 'Ẩn lịch sử chat', goTip: { openSession: 'Bấm để mở tab Claude', openFolder: 'Bấm để mở cửa sổ thư mục của session này', openTranscript: 'Bấm để mở file hội thoại', toggleChat: 'Bấm để xem lịch sử chat' }, themeLabel: 'Giao diện',
       themes: { auto: 'Theo Cursor', fog: 'Sương (sáng)', daylight: 'Ban ngày (sáng)', midnight: 'Nửa đêm (tối)', forest: 'Rừng (tối)', dusk: 'Hoàng hôn (tối)', graphite: 'Than chì (tối)', ocean: 'Đại dương (tối)', ember: 'Than hồng (tối)', plum: 'Tím mận (tối)', contrast: 'Tương phản cao' }, title: 'Session Claude Code', layout: 'Bố cục', layList: 'Danh sách', laySplit: 'Hai cột', align: 'Phía đặt nút', optsShow: 'Hiện tuỳ chọn: bố cục, phía nút, giao diện, ngôn ngữ, âm lượng', optsHide: 'Ẩn tuỳ chọn', info: 'Tóm tắt: số session, token hôm nay', alLeft: 'Nút trái', alRight: 'Nút phải',
       reload: 'Đọc lại', reloadTitle: 'Đọc lại ngay', evWhen: 'Báo khi', evPopup: 'Popup', evSound: 'Đọc to', tgOn: 'Telegram: đã cài', tgOff: 'Telegram: chưa cài', tgSetup: 'Cài Telegram', tgChange: 'Đổi', tgTest: 'Gửi thử', tgFirst: 'Cài Telegram trước (nút bên dưới)', ntest: 'Thử thông báo', ntestTip: 'Chạy ngay các kênh đang tick cho "Session xong việc": popup, đọc to, Telegram', evDone: 'Session xong việc', evWaiting: 'Cần bạn xác nhận', volLabel: 'Âm lượng', volume: 'Độ lớn âm thanh (đổi là nghe thử)', filterLabel: 'Lọc theo trạng thái',
       empty: 'Không có session Claude Code nào đang chạy trên máy này.', splitter: 'Kéo để đổi độ rộng cột (mũi tên trái/phải)',
@@ -549,7 +550,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
       readAt: (c) => 'đọc lúc ' + c, nosel: 'Chọn một session ở cột trái.', readErr: (m) => 'Không đọc được trạng thái: ' + m,
     },
     en: {
-      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', chart: 'Activity chart (6 hours)', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
+      locale: 'en-GB', replyPrefix: 'Reply: ', markSeen: 'Mark as seen', chatShow: 'Chat history', cute: 'Little characters', chart: 'Activity chart (6 hours)', replies: 'Chat history: replies only (hide the steps)', olderSteps: 'Text from earlier steps of this turn is left out', repoTip: (r) => 'Changed code in ' + r, groups: { need: 'Needs you', done: 'Just finished', run: 'Running', idle: 'Idle', dead: 'Ended' }, opening: 'Opening…', chatHide: 'Hide chat history', goTip: { openSession: 'Click to open the Claude tab', openFolder: 'Click to open the window of its folder', openTranscript: 'Click to open the transcript', toggleChat: 'Click to see the chat history' }, themeLabel: 'Theme',
       themes: { auto: 'Follow Cursor', fog: 'Fog (light)', daylight: 'Daylight (light)', midnight: 'Midnight (dark)', forest: 'Forest (dark)', dusk: 'Dusk (dark)', graphite: 'Graphite (dark)', ocean: 'Ocean (dark)', ember: 'Ember (dark)', plum: 'Plum (dark)', contrast: 'High contrast' }, title: 'Claude Code sessions', layout: 'Layout', layList: 'List', laySplit: 'Two columns', align: 'Button side', optsShow: 'Show options: layout, button side, theme, language, volume', optsHide: 'Hide options', info: 'Summary: sessions, tokens today', alLeft: 'Buttons left', alRight: 'Buttons right',
       reload: 'Reload', reloadTitle: 'Read again now', evWhen: 'Notify when', evPopup: 'Popup', evSound: 'Read aloud', tgOn: 'Telegram: set up', tgOff: 'Telegram: not set up', tgSetup: 'Set up Telegram', tgChange: 'Change', tgTest: 'Send test', tgFirst: 'Set up Telegram first (button below)', ntest: 'Test notifications', ntestTip: 'Run every channel ticked for "A session finishes" now: popup, read aloud, Telegram', evDone: 'A session finishes', evWaiting: 'A session needs you', volLabel: 'Volume', volume: 'Sound volume (plays a sample on change)', filterLabel: 'Filter by state',
       empty: 'No Claude Code session is running on this machine.', splitter: 'Drag to resize the columns (left/right arrows)',
@@ -829,7 +830,7 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     for (const x of hist) {
       h += msg(x.prompt, L().you);
       h += x.reply ? msg(x.reply, 'Claude') : '<div class="msg claude pending"><div class="txt">' + L().noReply + '</div></div>';
-      if (x.steps) h += '<div class="chatsteps">' + L().steps(x.steps) + '</div>';
+      if (x.steps && !state.replies) h += '<div class="chatsteps">' + L().steps(x.steps) + '</div>';
     }
     const first = s.recent && s.recent[0] && s.recent[0].who === 'you' ? s.recent[0] : null;
     const prompt = first ? first : s.lastPrompt ? { who: 'you', text: s.lastPrompt, at: s.lastPromptAt } : null;
@@ -839,7 +840,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     const replyIsLast = !!(s.lastReply && last && last.who === 'claude' && last.text === s.lastReply.text && last.at === s.lastReply.at);
     if (replyIsLast) steps = steps.slice(0, -1);
     const total = Math.max(0, (s.steps || 0) - (replyIsLast ? 1 : 0));
-    if (total) {
+    if (state.replies) {
+      // replies only: what Claude wrote along the way, no tool lines and no button
+      // (the last reply is shown below, also when tool calls came after it)
+      const isReply = (r) => !!s.lastReply && r.text === s.lastReply.text && r.at === s.lastReply.at;
+      if (total > steps.length) h += '<div class="chatnote">' + L().olderSteps + '</div>';
+      h += steps.filter((r) => r.who === 'claude' && !isReply(r)).map((r) => msg(r, 'Claude', 'step')).join('');
+    } else if (total) {
       const isOpen = stepsOpen.has(s.sessionId);
       h += '<div class="chatsteps"><button class="b small" data-act="toggleSteps" aria-expanded="' + isOpen + '">' + (isOpen ? L().hideSteps : L().showSteps(total)) + '</button></div>';
       if (isOpen) {
@@ -1047,6 +1054,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     $('cute').checked = !!state.cute;
     $('chart-l').textContent = T.chart;
     $('chart').checked = !!state.chart;
+    $('replies-l').textContent = T.replies;
+    $('replies').checked = !!state.replies;
     for (const ev of EVS) for (const ch of CHS) {
       const box = $('ev-' + ev + '-' + ch);
       box.checked = events[ev][ch];
@@ -1354,6 +1363,12 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     }
     if (e.target && e.target.id === 'chart') { // the activity chart: off by default, kept in the board's own state
       state.chart = !!e.target.checked;
+      save();
+      render();
+      return;
+    }
+    if (e.target && e.target.id === 'replies') { // chat history without the steps: off by default, kept in the board's own state
+      state.replies = !!e.target.checked;
       save();
       render();
       return;
