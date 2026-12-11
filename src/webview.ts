@@ -902,11 +902,13 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
   // The editor's right-click menu on a session (package.json webview/context): which row, and what it allows.
   // On the whole row and its chat, so selected chat text keeps the editor's Copy next to it.
   function menuCtx(s) {
-    return ' data-vscode-context="' + esc(JSON.stringify({ webviewSection: 'session', sessionId: s.sessionId, canRename: canRename(s) })) + '"';
+    return ' data-vscode-context="' + esc(JSON.stringify({ webviewSection: 'session', sessionId: s.sessionId, canRename: canRename(s), canMarkUnread: canMarkUnread(s) })) + '"';
   }
   // The row header has no text to copy: there the editor's Cut / Copy / Paste are left out.
   const NO_EDIT_MENU = ' data-vscode-context="' + esc(JSON.stringify({ preventDefaultContextMenuItems: true })) + '"';
   const canRename = (s) => s.status !== 'dead' || !!s.transcriptPath;
+  // Unseen = back to "just finished": only an idle session with nothing running that was already seen.
+  const canMarkUnread = (s) => s.status === 'idle' && !s.background && (s.statusSince || 0) > 0 && !isDone(s);
 
   function actionsHtml(s, inList) {
     return '<div class="actions">' + (inList ? chatBtn(true, false) : '') +
@@ -1022,7 +1024,8 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
     setTimeout(() => { if (deferred) render(); }, 0); // after the click handler has run
   };
   let pressStart = 0; // the last press, kept after the release (for the open log)
-  document.addEventListener('pointerdown', () => { pressedAt = pressStart = Date.now(); }, true);
+  // The main button only: a right-click opens the editor's menu, whose release never reaches the page.
+  document.addEventListener('pointerdown', (e) => { if (e.button === undefined || e.button === 0) pressedAt = pressStart = Date.now(); }, true);
   document.addEventListener('pointerup', released, true);
   document.addEventListener('pointercancel', released, true);
   window.addEventListener('blur', () => { if (pressedAt) released(); });
@@ -1403,6 +1406,19 @@ export function boardHtml(cspSource: string, lang: 'vi' | 'en' = 'vi', theme = '
 
   window.addEventListener('message', (e) => {
     const m = e.data;
+    if (m.type === 'markUnread') {
+      const x = data && data.sessions.find((y) => y.sessionId === m.sessionId);
+      if (x && canMarkUnread(x)) {
+        seen[x.sessionId] = 0;
+        save();
+        // A right-click on text selects the word under it (macOS): drop that, or the redraw would wait for it.
+        const sel = document.getSelection && document.getSelection();
+        if (sel && sel.anchorNode && $('app').contains(sel.anchorNode)) sel.removeAllRanges();
+        pressedAt = 0;
+        render();
+      }
+      return;
+    }
     if (m.type === 'data') {
       data = m; receivedAt = Date.now(); gotData = true;
       if (m.lang === 'vi' || m.lang === 'en') lang = m.lang;

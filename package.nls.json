@@ -1,3 +1,4 @@
 {
-  "cmd.renameSession": "Rename session"
+  "cmd.renameSession": "Rename session",
+  "cmd.markUnread": "Mark as unseen"
 }

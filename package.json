@@ -30,6 +30,10 @@
       {
         "command": "claudeSessions.renameSession",
         "title": "%cmd.renameSession%"
+      },
+      {
+        "command": "claudeSessions.markUnread",
+        "title": "%cmd.markUnread%"
       }
     ],
     "configuration": {
@@ -156,13 +160,19 @@
     },
     "menus": {
       "commandPalette": [
-        { "command": "claudeSessions.renameSession", "when": "false" }
+        { "command": "claudeSessions.renameSession", "when": "false" },
+        { "command": "claudeSessions.markUnread", "when": "false" }
       ],
       "webview/context": [
         {
           "command": "claudeSessions.renameSession",
           "when": "webviewId == 'claudeSessions.board' && webviewSection == 'session' && canRename",
           "group": "1_session@1"
+        },
+        {
+          "command": "claudeSessions.markUnread",
+          "when": "webviewId == 'claudeSessions.board' && webviewSection == 'session' && canMarkUnread",
+          "group": "1_session@2"
         }
       ]
     }

@@ -6,6 +6,7 @@ import * as vm from 'vm';
 import { boardHtml } from '../src/webview';
 
 function runBoard(sessions: unknown[], st: object, width = 1400, opt: { media?: string; still?: boolean } = {}) {
+  let saved: any; // what the page last kept with setState
   const html = boardHtml('vscode-resource:', 'vi', 'auto', opt.media ?? '');
   const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)![1];
   const els: Record<string, any> = {};
@@ -21,7 +22,7 @@ function runBoard(sessions: unknown[], st: object, width = 1400, opt: { media?: 
   const docListeners: Record<string, Array<(e?: unknown) => void>> = {};
   const posted: any[] = [];
   const ctx = {
-    acquireVsCodeApi: () => ({ getState: () => st, setState() {}, postMessage: (m: any) => posted.push(m) }),
+    acquireVsCodeApi: () => ({ getState: () => st, setState: (x: any) => { saved = x; }, postMessage: (m: any) => posted.push(m) }),
     document: {
       getElementById: el, addEventListener: (t: string, f: any) => { (docListeners[t] ??= []).push(f); }, activeElement: null, querySelectorAll: () => [],
       documentElement: { attrs: vars, setAttribute(k: string, v: string) { vars['@' + k] = v; }, style: { setProperty: (k: string, v: string) => { vars[k] = v; } } },
@@ -40,6 +41,7 @@ function runBoard(sessions: unknown[], st: object, width = 1400, opt: { media?: 
   const fire = (t: string) => (docListeners[t] ?? []).forEach((f) => f({ target: { closest: () => null } }));
   const send = (next: unknown[]) => onMessage!({ data: { type: 'data', now: Date.now(), sessions: next } });
   const raw = (m: object) => onMessage!({ data: { type: 'data', now: Date.now(), sessions, ...m } });
+  const msg = (m: object) => onMessage!({ data: m }); // a message other than data
   const click = (sel: string) => (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === sel ? {} : null) } }));
   const change = (id: string, value: string, checked?: boolean) => (docListeners.change ?? []).forEach((f) => f({ target: { id, value, checked } }));
   const clickAct = (id: string, dataset: Record<string, string>) => {
@@ -47,7 +49,7 @@ function runBoard(sessions: unknown[], st: object, width = 1400, opt: { media?: 
     (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === '[data-act]' ? btn : null) } }));
   };
   const clickGroup = (grp: string) => (docListeners.click ?? []).forEach((f) => f({ target: { closest: (q: string) => (q === '[data-grp]' ? { dataset: { grp } } : null) } }));
-  return { els, errors, html, vars, fire, send, raw, click, change, clickAct, clickGroup, posted };
+  return { els, errors, html, vars, fire, send, raw, msg, click, change, clickAct, clickGroup, posted, saved: () => saved };
 }
 
 const sid = (n: number) => '00000000-0000-0000-0000-00000000000' + n;
@@ -648,7 +650,7 @@ test('32. right-click menu: each session row (list and two columns) carries its 
     return JSON.parse(m![1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
   };
   const list = runBoard([base], {}).els.list.innerHTML as string;
-  assert.deepEqual(ctxOf(list), { webviewSection: 'session', sessionId: base.sessionId, canRename: true }, 'no editor-menu block on the row: its chat keeps Copy');
+  assert.deepEqual(ctxOf(list), { webviewSection: 'session', sessionId: base.sessionId, canRename: true, canMarkUnread: false }, 'no editor-menu block on the row: its chat keeps Copy');
   const hdr = /<button class="row[^>]*data-vscode-context="([^"]*)"/.exec(list);
   assert.ok(hdr && JSON.parse(hdr[1].replace(/&quot;/g, '"')).preventDefaultContextMenuItems === true, 'the row header alone drops Cut / Copy / Paste');
   const opened = runBoard([base], { open: [base.sessionId] }).els.list.innerHTML as string;
@@ -659,4 +661,32 @@ test('32. right-click menu: each session row (list and two columns) carries its 
   assert.equal(ctxOf(none).canRename, false);
   const split = runBoard([base], { layout: 'split', selected: base.sessionId });
   assert.equal(ctxOf(split.els.detail.innerHTML as string).sessionId, base.sessionId, 'the detail pane too');
+});
+
+test('33. mark as unseen (right-click): a seen idle session goes back to "just finished"; offered only where it changes something', () => {
+  const idle = { ...base, status: 'idle', statusSince: Date.now() - 60e3, background: undefined };
+  const r = runBoard([idle], {});
+  const ctx = () => JSON.parse(/<li[^>]*data-vscode-context="([^"]*)"/.exec(r.els.list.innerHTML)![1].replace(/&quot;/g, '"'));
+  assert.doesNotMatch(r.els.list.innerHTML, /markSeen/, 'already idle at the first read: seen');
+  assert.equal(ctx().canMarkUnread, true);
+  r.msg({ type: 'markUnread', sessionId: 'someone-else' });
+  assert.doesNotMatch(r.els.list.innerHTML, /markSeen/, 'another id: nothing');
+  r.msg({ type: 'markUnread', sessionId: idle.sessionId });
+  assert.match(r.els.list.innerHTML, /class="idle done[^"]*"/, 'back to just finished');
+  assert.equal(r.saved().seen[idle.sessionId], 0, 'kept in the saved state (survives a page reload)');
+  const again = runBoard([idle], r.saved());
+  assert.match(again.els.list.innerHTML, /data-act="markSeen"/, 'a page restored from that state still shows it unseen');
+  assert.match(r.els.list.innerHTML, /data-act="markSeen"/, 'with its Mark as seen button');
+  assert.equal(ctx().canMarkUnread, false, 'already unseen: not offered');
+  r.clickAct(idle.sessionId, { act: 'markSeen' });
+  assert.equal(ctx().canMarkUnread, true, 'seen again: offered again');
+  for (const other of [{ ...base, status: 'busy' }, { ...idle, background: { shells: 1, agents: [] } }, { ...base, status: 'dead' }, { ...idle, statusSince: 0 }]) {
+    const o = runBoard([other], {});
+    const ctxO = JSON.parse(/<li[^>]*data-vscode-context="([^"]*)"/.exec(o.els.list.innerHTML)![1].replace(/&quot;/g, '"'));
+    assert.equal(ctxO.canMarkUnread, false, 'not offered: ' + JSON.stringify([(other as any).status, (other as any).background, (other as any).statusSince]));
+    const before = o.saved();
+    o.msg({ type: 'markUnread', sessionId: other.sessionId });
+    assert.equal(o.saved(), before, 'a stale menu click changes nothing (not saved)');
+    assert.doesNotMatch(o.els.list.innerHTML, /data-act="markSeen"/, 'busy, background work, ended or no idle time: unchanged');
+  }
 });

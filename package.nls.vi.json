@@ -1,3 +1,4 @@
 {
-  "cmd.renameSession": "Đổi tên session"
+  "cmd.renameSession": "Đổi tên session",
+  "cmd.markUnread": "Đánh dấu chưa xem"
 }
