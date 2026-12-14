@@ -314,3 +314,30 @@ test('22. rename: cleanTitle makes one safe line; appendCustomTitle writes a /re
   assert.throws(() => appendCustomTitle(path.join(dir, 'projects'), path.join(proj, sid(4) + '.jsonl'), sid(4), 'x'), /outside/, 'a link out is refused');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('23. a name made from the folder ("ass-api-02") gives way to the transcript title the Claude tab shows; a user or auto name stays', () => {
+  const dir = tmpClaude();
+  const now = Date.parse('2026-12-14T09:00:00Z');
+  const proj = path.join(dir, 'projects', projectSlug('/w/d'));
+  fs.mkdirSync(proj);
+  const mk = (pid: number, name: string, nameSource: string) => {
+    fs.writeFileSync(path.join(dir, 'sessions', pid + '.json'), JSON.stringify({ pid, sessionId: sid(pid), cwd: '/w/d', name, nameSource, status: 'idle', updatedAt: now - 60e3 }));
+    fs.writeFileSync(path.join(proj, sid(pid) + '.jsonl'), user('hi', '2026-12-14T08:59:00Z') + line({ type: 'ai-title', aiTitle: 'OAM bưu cục Thuận Giao, Bình Dương', sessionId: sid(pid) }));
+  };
+  mk(1, 'ass-api-02', 'derived');
+  mk(2, 'my name', 'user');
+  mk(3, 'report quarter 04', 'auto');
+  mk(4, 'ass-api-03', 'derived');
+  fs.appendFileSync(path.join(proj, sid(4) + '.jsonl'), line({ type: 'custom-title', customTitle: 'đặt tay', sessionId: sid(4) }));
+  mk(5, 'ass-api-04', 'derived');
+  fs.writeFileSync(path.join(proj, sid(5) + '.jsonl'), user('mới hỏi', '2026-12-14T08:59:00Z')); // no title yet
+  const v = collect(dir, new TranscriptReader(), { now, live: () => new Set([1, 2, 3, 4, 5]) });
+  const by = (p: number) => v.find((x) => x.pid === p)!.name;
+  assert.equal(by(1), 'OAM bưu cục Thuận Giao, Bình Dương');
+  assert.equal(by(2), 'my name');
+  assert.equal(by(3), 'report quarter 04');
+  assert.equal(by(4), 'đặt tay', 'a rename wins over the generated title');
+  assert.equal(by(5), 'ass-api-04', 'no title yet: the folder name stays');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+

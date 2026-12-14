@@ -18,6 +18,8 @@ export interface SessionFile {
   cwd?: string;
   startedAt?: number;
   name?: string;
+  /** Where `name` came from: 'derived' = made from the folder (e.g. "ass-api-02"); 'user' / 'auto' = a title (a rename from the tab shows as 'auto'). */
+  nameSource?: string;
   status?: string;
   kind?: string;
   entrypoint?: string;
@@ -841,7 +843,10 @@ export function collect(
             const agents = agentFiles.filter((a) => !a.finished && !(a.toolUseId && r.info.pending?.has(a.toolUseId))).map((a) => a.desc);
             if (agents.length || shells.length) v.background = { shells: shells.length, agents };
           }
-          if (!s.name && r.info.title) v.name = r.info.title;
+          // No name, or one made from the folder ("ass-api-02"): the Claude tab shows the transcript's title, and
+          // tabs are matched by name, so the board uses that title too (also for terminal and job sessions:
+          // the title says more than the folder). Before the first title exists the folder name stays.
+          if ((!s.name || s.nameSource === 'derived') && r.info.title) v.name = r.info.title;
           // An ended session renamed after it ended (the board writes the name into its transcript; the
           // session file of the gone process still has the old one).
           if (status === 'dead' && r.info.customTitle) v.name = r.info.customTitle;
