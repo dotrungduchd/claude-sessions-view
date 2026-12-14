@@ -72,6 +72,10 @@ export interface TranscriptInfo {
   pending?: Map<string, { name: string; at: number }>;
   /** Edit/Write calls waiting for their result: tool_use id -> file. */
   pendingEdits?: Map<string, { file: string; at: number }>;
+  /** Plain (not background) Bash calls by id: when they were made, and whether their result came back. */
+  fgBash?: Map<string, { at: number; done: boolean }>;
+  /** When Bash run_in_background and Monitor calls were made (they start shells meant to outlive the turn). */
+  bgCalls?: number[];
   /** Files changed by a successful Edit/Write: path -> time of the last change. */
   edits?: Map<string, number>;
   /** Tokens per local day (YYYY-MM-DD), each assistant message counted once. */
@@ -183,6 +187,96 @@ export interface ProcSnapshot {
   /** Start times of the shells Claude Code runs commands in, by parent pid. */
   shells: Map<number, number[]>;
 }
+
+/** Calls kept per transcript for matching shells to them. */
+const KEEP_CALLS = 300;
+/** A shell starts this soon after its Bash call (ps start times are whole seconds). */
+const SHELL_AFTER_CALL_MS = 10_000;
+
+/** A background call this long before a shell may still be its own (it waited for the person's approval). */
+const BG_CALL_BEFORE_MS = 5 * 60_000;
+
+/**
+ * Whether a shell (by its start time) was left behind: a plain Bash call made just before it has returned, no
+ * plain call made then is still open, and no background call (Bash run_in_background, Monitor, or a call sent
+ * to the background) was made in the minutes before it. Anything else keeps the shell counted.
+ */
+export function leftBehind(start: number, info: Pick<TranscriptInfo, 'fgBash' | 'bgCalls'>): boolean {
+  return shellVerdict(start, info) === 'left';
+}
+type Verdict = 'left' | 'bg' | 'unknown';
+function shellVerdict(start: number, info: Pick<TranscriptInfo, 'fgBash' | 'bgCalls'>): Verdict {
+  if ((info.bgCalls ?? []).some((at) => start >= at - 2000 && start <= at + BG_CALL_BEFORE_MS)) return 'bg';
+  let returned = false;
+  for (const c of info.fgBash?.values() ?? []) {
+    if (start < c.at - 2000 || start > c.at + SHELL_AFTER_CALL_MS) continue;
+    if (!c.done) return 'unknown'; // a call of that moment is still running: the shell may be its own
+    returned = true;
+  }
+  return returned ? 'left' : 'unknown';
+}
+
+/** Verdicts on shells (session pid + start) found in a subagent transcript: a left-behind shell stays one. */
+const leftCache = new Map<string, { verdict: Verdict; at: number }>();
+/** Calls of a subagent transcript, by file: read again only when the file changed. */
+const agentCalls = new Map<string, { size: number; mtime: number; calls: Pick<TranscriptInfo, 'fgBash' | 'bgCalls'> }>();
+/** A "not found" verdict is looked at again after this (the call's result may come later). */
+const RECHECK_MS = 60_000;
+
+/**
+ * leftBehind, also for shells started by a subagent: its own transcript (`<session>/subagents/*.jsonl`) holds
+ * the Bash call. Only files written around the shell's start are read, and a found verdict is kept.
+ */
+export function leftBehindAnywhere(start: number, pid: number, info: Pick<TranscriptInfo, 'fgBash' | 'bgCalls'>, transcriptPath: string, sessionId: string, now: number): boolean {
+  const key = pid + ':' + start;
+  const c = leftCache.get(key);
+  if (c && (c.verdict !== 'unknown' || now - c.at < RECHECK_MS)) return c.verdict === 'left';
+  // Every call made around that moment, in the session and its subagents, judged together: a background call
+  // anywhere then keeps the shell counted (two shells of the same second cannot be told apart). A shell found
+  // left behind, or next to a background call, keeps that verdict; "unknown" is looked at again later.
+  const all: Pick<TranscriptInfo, 'fgBash' | 'bgCalls'> = { fgBash: new Map(info.fgBash ?? []), bgCalls: [...(info.bgCalls ?? [])] };
+  const dir = path.join(path.dirname(transcriptPath), sessionId, 'subagents');
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl'));
+  } catch {
+    /* no subagents */
+  }
+  for (const n of names) {
+    const file = path.join(dir, n);
+    try {
+      const st = fs.lstatSync(file);
+      // A file the subagent was writing when the shell started: born before it, written after it.
+      if (!st.isFile() || st.mtimeMs < start - 2000 || st.birthtimeMs > start + SHELL_AFTER_CALL_MS || st.size > MAX_AGENT_READ) continue;
+      let got = agentCalls.get(file);
+      if (!got || got.size !== st.size || got.mtime !== st.mtimeMs) {
+        const sub: TranscriptInfo = { times: [] };
+        for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+          if (!line.includes('"tool_')) continue; // only calls and results matter here
+          try {
+            applyEntry(sub, { ...JSON.parse(line), isSidechain: false });
+          } catch {
+            /* a line being written */
+          }
+        }
+        got = { size: st.size, mtime: st.mtimeMs, calls: { fgBash: sub.fgBash, bgCalls: sub.bgCalls } };
+        if (agentCalls.size > 200) agentCalls.clear();
+        agentCalls.set(file, got);
+      }
+      const sub = got.calls;
+      for (const [id, v] of sub.fgBash ?? []) all.fgBash!.set(n + ':' + id, v);
+      all.bgCalls!.push(...(sub.bgCalls ?? []));
+    } catch {
+      /* removed meanwhile */
+    }
+  }
+  const verdict = shellVerdict(start, all);
+  if (leftCache.size > 500) leftCache.clear();
+  leftCache.set(key, { verdict, at: now });
+  return verdict === 'left';
+}
+/** A subagent transcript larger than this is not read for it (the shell then counts, as before). */
+const MAX_AGENT_READ = 32 * 1024 * 1024;
 
 /** Parses `ps -o pid=,ppid=,lstart=,command= -A` (lstart is local time, 5 words). */
 export function parsePs(text: string): ProcSnapshot {
@@ -439,10 +533,29 @@ export function applyEntry(info: TranscriptInfo, d: any): void {
     for (const c of content as any[]) {
       if (d.type === 'assistant' && c?.type === 'tool_use' && typeof c.id === 'string') {
         pending.set(c.id, { name: String(c.name ?? ''), at: Number.isNaN(t) ? 0 : t });
+        if (!Number.isNaN(t) && (c.name === 'Monitor' || (c.name === 'Bash' && !!c.input?.run_in_background && c.input.run_in_background !== 'false'))) {
+          (info.bgCalls ??= []).push(t);
+          if (info.bgCalls.length > KEEP_CALLS) info.bgCalls.shift();
+        } else if (!Number.isNaN(t) && c.name === 'Bash') {
+          const fg = (info.fgBash ??= new Map());
+          fg.set(c.id, { at: t, done: false });
+          if (fg.size > KEEP_CALLS) fg.delete(fg.keys().next().value!);
+        }
         const file = c.input?.file_path ?? c.input?.notebook_path;
         if (EDIT_TOOLS.has(c.name) && typeof file === 'string' && file) pendingEdits.set(c.id, { file, at: Number.isNaN(t) ? 0 : t });
       } else if (d.type === 'user' && c?.type === 'tool_result' && typeof c.tool_use_id === 'string') {
         pending.delete(c.tool_use_id);
+        const fg = info.fgBash?.get(c.tool_use_id);
+        if (fg) {
+          // A plain call sent to the background while it ran (Ctrl+B, or by Claude Code): its result carries a
+          // background task id, and its shell keeps working.
+          const bgId = d.toolUseResult?.backgroundTaskId;
+          if ((typeof bgId === 'string' && bgId) || /running in background with ID/.test(typeof c.content === 'string' ? c.content : JSON.stringify(c.content ?? ''))) {
+            info.fgBash!.delete(c.tool_use_id);
+            (info.bgCalls ??= []).push(fg.at);
+            if (info.bgCalls.length > KEEP_CALLS) info.bgCalls.shift();
+          } else fg.done = true;
+        }
         const ed = pendingEdits.get(c.tool_use_id);
         if (ed) {
           pendingEdits.delete(c.tool_use_id);
@@ -827,7 +940,9 @@ export function collect(
           v.repos = reposOf(v.edited.map((e) => e.file));
           v.tokensToday = r.info.tokens?.get(dayKey(now));
           if (r.info.coveredFrom !== undefined && r.info.coveredFrom > startOfDay(now)) v.tokensFrom = r.info.coveredFrom;
-          const shells = procs.shells.get(s.pid) ?? [];
+          // A shell left behind by a plain Bash call that already returned (it timed out and Claude did not stop
+          // it, e.g. a command stuck reading its input) is no work: it never counts as background.
+          const shells = (procs.shells.get(s.pid) ?? []).filter((t: number) => status !== 'idle' || !leftBehindAnywhere(t, s.pid, r.info, tp, s.sessionId, now));
           const agentFiles = status === 'dead' ? [] : recentAgents(tp, s.sessionId, now);
           // Signs a pending call is working: a shell of this session started at or
           // after it (Bash), or its own agent wrote within the last 30 s (Agent/Task).

@@ -6,7 +6,7 @@ import * as path from 'path';
 import {
   sameProcess, processStarts, isAlive, parsePs,
   waitingHint, WAIT_HINT_MS, activeAgents, AGENT_ACTIVE_MS, callState, dayKey, tidy,
-  actionText, actionInfo, appendCustomTitle, applyEntry, cleanTitle, MAX_TITLE, buckets, BUCKET_MS, collect, projectSlug, promptText, TranscriptInfo, TranscriptReader,
+  actionText, actionInfo, appendCustomTitle, leftBehind, leftBehindAnywhere, applyEntry, cleanTitle, MAX_TITLE, buckets, BUCKET_MS, collect, projectSlug, promptText, TranscriptInfo, TranscriptReader,
 } from '../src/sessions';
 
 function tmpClaude() {
@@ -341,3 +341,90 @@ test('23. a name made from the folder ("ass-api-02") gives way to the transcript
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('24. background: a shell left by a plain Bash call that returned is not background work; a background call or Monitor, an open call or an unknown shell still is; calls made by a subagent count too', () => {
+  const T0 = Date.parse('2026-12-13T04:51:01.815Z');
+  const info: TranscriptInfo = { times: [] };
+  const call = (id: string, name: string, at: number, input: object = {}) =>
+    applyEntry(info, { type: 'assistant', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const result = (id: string, at: number) =>
+    applyEntry(info, { type: 'user', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
+  call('fg', 'Bash', T0, { command: 'python3 - <<E' });
+  const shell = Math.floor((T0 + 300) / 1000) * 1000 + 1000; // ps start: whole seconds, just after the call
+  assert.equal(leftBehind(shell, info), false, 'call still open: it is the running command');
+  result('fg', T0 + 120e3);
+  assert.equal(leftBehind(shell, info), true, 'returned, shell still alive: left behind');
+  assert.equal(leftBehind(shell + 60e3, info), false, 'a shell from another moment: unknown, still counted');
+  call('bg', 'Bash', T0 + 3600e3, { command: 'job', run_in_background: true });
+  result('bg', T0 + 3601e3);
+  assert.equal(leftBehind(T0 + 3601e3, info), false, 'run_in_background: meant to keep going');
+  call('mon', 'Monitor', T0 + 7200e3, { command: 'tail -F x' });
+  result('mon', T0 + 7200.5e3);
+  assert.equal(leftBehind(T0 + 7201e3, info), false, 'Monitor: meant to keep going');
+
+  // A shell started by a subagent: only its own transcript has the call. Times near now, since a file's birth
+  // time cannot be set and only files being written when the shell started are read.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csv-left-'));
+  const tp = path.join(dir, sid(9) + '.jsonl');
+  fs.writeFileSync(tp, '');
+  const sub = path.join(dir, sid(9), 'subagents');
+  fs.mkdirSync(sub, { recursive: true });
+  const now = Date.now();
+  const at = now - 1000;
+  const sStart = Math.floor(now / 1000) * 1000;
+  const ts = (x: number) => new Date(x).toISOString();
+  const agentCall = (id: string, input: object, done: boolean) =>
+    line({ type: 'assistant', isSidechain: true, timestamp: ts(at), message: { content: [{ type: 'tool_use', id, name: 'Bash', input }] } }) +
+    (done ? line({ type: 'user', isSidechain: true, timestamp: ts(now), message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'done' }] } }) : '');
+  const empty: TranscriptInfo = { times: [] };
+  fs.writeFileSync(path.join(sub, 'agent-a1.jsonl'), agentCall('s1', { command: 'x' }, false));
+  assert.equal(leftBehindAnywhere(sStart, 77, empty, tp, sid(9), now), false, 'the subagent call is still open: counted');
+  fs.appendFileSync(path.join(sub, 'agent-a1.jsonl'), line({ type: 'user', isSidechain: true, timestamp: ts(now), message: { content: [{ type: 'tool_result', tool_use_id: 's1', content: 'done' }] } }));
+  assert.equal(leftBehindAnywhere(sStart, 77, empty, tp, sid(9), now + 1000), false, 'a not-found verdict is kept a minute');
+  assert.equal(leftBehindAnywhere(sStart, 77, empty, tp, sid(9), now + 61e3), true, 'then looked at again: returned, left behind');
+  fs.writeFileSync(path.join(sub, 'agent-a2.jsonl'), agentCall('s2', { command: 'job', run_in_background: true }, true));
+  assert.equal(leftBehindAnywhere(sStart, 78, empty, tp, sid(9), now), false, 'a subagent background call: counted');
+  assert.equal(leftBehindAnywhere(sStart - 3600e3, 79, empty, tp, sid(9), now), false, 'no file written then: counted');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('25. background, the edge cases: a call sent to the background keeps its shell; an open call of the same moment or a background call awaiting approval keeps it; collect() drops a left-behind shell only for an idle session', () => {
+  const T0 = Date.parse('2026-12-14T09:00:00Z');
+  const sh = (at: number) => Math.floor(at / 1000) * 1000 + 1000;
+  const mk = () => ({ times: [] } as TranscriptInfo);
+  const call = (info: TranscriptInfo, id: string, at: number, input: object = {}, name = 'Bash') =>
+    applyEntry(info, { type: 'assistant', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const result = (info: TranscriptInfo, id: string, at: number, extra: object = {}, content = 'ok') =>
+    applyEntry(info, { type: 'user', timestamp: new Date(at).toISOString(), message: { content: [{ type: 'tool_result', tool_use_id: id, content }] }, ...extra });
+
+  const a = mk(); call(a, 'x', T0); result(a, 'x', T0 + 30e3, { toolUseResult: { backgroundTaskId: 'b123' } });
+  assert.equal(leftBehind(sh(T0), a), false, 'sent to the background (Ctrl+B): its shell keeps working');
+  const b = mk(); call(b, 'x', T0); result(b, 'x', T0 + 1e3, {}, 'Command running in background with ID: b9');
+  assert.equal(leftBehind(sh(T0), b), false, 'the same, told by the result text');
+  const c = mk(); call(c, 'x', T0); result(c, 'x', T0 + 2e3); call(c, 'y', T0 + 500);
+  assert.equal(leftBehind(sh(T0), c), false, 'another call of that moment is still open: the shell may be its own');
+  const d = mk(); call(d, 'mon', T0 - 120e3, { command: 'tail -F' }, 'Monitor'); call(d, 'x', T0); result(d, 'x', T0 + 2e3);
+  assert.equal(leftBehind(sh(T0), d), false, 'a Monitor that waited 2 minutes for approval may own the shell');
+  const e = mk(); call(e, 'x', T0, { command: 'job', run_in_background: 'true' });
+  assert.equal(leftBehind(sh(T0), e), false, 'a string flag still means background');
+
+  // Through collect(): an idle session whose only shell was left behind shows no background work.
+  const dir = tmpClaude();
+  const now = T0 + 3600e3;
+  const proj = path.join(dir, 'projects', projectSlug('/w/e'));
+  fs.mkdirSync(proj);
+  for (const [pid, status] of [[11, 'idle'], [12, 'busy']] as const) {
+    fs.writeFileSync(path.join(dir, 'sessions', pid + '.json'), JSON.stringify({ pid, sessionId: sid(pid), cwd: '/w/e', name: 'n' + pid, status, updatedAt: now - 60e3 }));
+    fs.writeFileSync(path.join(proj, sid(pid) + '.jsonl'),
+      user('chạy', new Date(T0 - 1000).toISOString()) +
+      asst([{ type: 'tool_use', id: 'q' + pid, name: 'Bash', input: { command: 'python3 - <<E' } }], new Date(T0).toISOString()) +
+      user([{ type: 'tool_result', tool_use_id: 'q' + pid, content: 'out' }], new Date(T0 + 120e3).toISOString()) +
+      asst([{ type: 'text', text: 'Xong.' }], new Date(T0 + 121e3).toISOString()));
+  }
+  const procs = { starts: new Map([[11, 0], [12, 0]]), shells: new Map([[11, [sh(T0)]], [12, [sh(T0)]]]) };
+  const v = collect(dir, new TranscriptReader(), { now, live: () => new Set([11, 12]), procs });
+  assert.equal(v.find((x) => x.pid === 11)!.background, undefined, 'idle: the left-behind shell is no background work');
+  const procs2 = { starts: new Map([[11, 0]]), shells: new Map([[11, [sh(T0) + 1800e3]]]) };
+  const v2 = collect(dir, new TranscriptReader(), { now, live: () => new Set([11]), procs: procs2 });
+  assert.deepEqual(v2.find((x) => x.pid === 11)!.background, { shells: 1, agents: [] }, 'a shell no call explains still counts');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
